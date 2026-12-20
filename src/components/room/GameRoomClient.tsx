@@ -14,6 +14,7 @@ import {
   AlertCircle,
   Check,
   Copy,
+  Gamepad2,
   Hand,
   Home,
   Loader2,
@@ -30,6 +31,7 @@ import {
 } from "lucide-react";
 import { GAME_NAME, MAX_PLAYERS } from "@/lib/constants";
 import { isFirebaseConfigured } from "@/lib/firebase";
+import { getGameMeta } from "@/lib/games";
 import {
   getOrCreatePlayerId,
   getSavedPlayerName,
@@ -38,18 +40,29 @@ import {
 import { PROMPT_CATEGORY_LABELS } from "@/lib/prompts";
 import {
   activateRound,
+  advanceBaraPhase,
+  castBaraVote,
+  castMeenAktharVote,
   castVote,
   claimRound,
+  createInitialGameState,
   joinRoom,
   kickPlayer,
   leaveRoom,
+  markBaraRoleReady,
+  nextBaraRound,
+  nextMeenAktharRound,
   normalizeRoomCode,
   requestVarReview,
   returnToLobby,
+  revealMeenAktharEarly,
   skipRound,
   startGame,
   startNextRound,
-  subscribeToRoom,
+  submitBaraOutsiderGuess,
+  subscribeToGameState,
+  subscribeToRoomMeta,
+  switchActiveGame,
   updateRoomSettings,
 } from "@/lib/roomService";
 import { captureVideoSnapshot } from "@/lib/snapshot";
@@ -59,12 +72,28 @@ import { useWebRTCMesh } from "@/hooks/useWebRTCMesh";
 import { BrandLogo } from "@/components/BrandLogo";
 import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import {
+  BaraBanner,
+  BaraBottom,
+  BaraOverlay,
+} from "@/components/room/BaraControls";
 import { CameraGrid } from "@/components/room/CameraGrid";
 import { CountdownOverlay } from "@/components/room/CountdownOverlay";
+import { GameSwitcherModal } from "@/components/room/GameSwitcherModal";
 import { LeaderboardOverlay } from "@/components/room/LeaderboardOverlay";
 import { LobbyControls } from "@/components/room/LobbyControls";
+import {
+  MeenAktharBanner,
+  MeenAktharBottom,
+} from "@/components/room/MeenAktharControls";
 import { ReviewModal } from "@/components/room/ReviewModal";
-import type { RoomData, RoomPhase, RoomSettings, VoteDecision } from "@/types/game";
+import type {
+  GameId,
+  RoomGameState,
+  RoomMeta,
+  RoomSettings,
+  VoteDecision,
+} from "@/types/game";
 
 const emptySubscribe = () => () => {};
 
@@ -90,7 +119,11 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const [joinNameInput, setJoinNameInput] = useState<string | null>(null);
   const joinName = joinNameInput ?? savedName;
 
-  const [room, setRoom] = useState<RoomData | null>(null);
+  // Split Firestore state: RoomMeta (players/host/activeGame) vs RoomGameState (rapid game updates)
+  const [room, setRoom] = useState<RoomMeta | null>(null);
+  const [gameState, setGameState] = useState<RoomGameState>(() =>
+    createInitialGameState("jibha")
+  );
   const [isLoadingRoom, setIsLoadingRoom] = useState(
     Boolean(firebaseReady && roomCode)
   );
@@ -102,13 +135,15 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const [isClaiming, setIsClaiming] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSfxMuted, setIsSfxMuted] = useState(false);
+  const [isGameSwitcherOpen, setIsGameSwitcherOpen] = useState(false);
   const [flashState, setFlashState] = useState<{
     playerId: string | null;
     nonce: number;
   }>({ playerId: null, nonce: 0 });
 
   const localVideoElRef = useRef<HTMLVideoElement | null>(null);
-  const prevPhaseRef = useRef<RoomPhase | null>(null);
+  const prevJibhaPhaseRef = useRef<string | null>(null);
+  const prevOtherPhaseRef = useRef<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -127,45 +162,13 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  // Subscribe to Firestore room document & handle phase transition effects
+  // 1) Subscription to Room Meta (`rooms/{code}`) — ONLY updates on players/scores/host/activeGame
   useEffect(() => {
-    if (!firebaseReady || !roomCode) {
-      return;
-    }
+    if (!firebaseReady || !roomCode) return;
 
-    const unsubscribe = subscribeToRoom(
+    const unsubscribe = subscribeToRoomMeta(
       roomCode,
       (data) => {
-        if (data) {
-          const prev = prevPhaseRef.current;
-          const curr = data.phase;
-
-          if (prev && prev !== curr) {
-            if (curr === "reviewing") {
-              soundFX.claimBuzz();
-              if (data.claim?.playerId) {
-                triggerShutterFlash(data.claim.playerId);
-              }
-            } else if (prev === "reviewing" && curr === "active") {
-              soundFX.rejected();
-              if (data.lastRejectedNotice) {
-                showToast(
-                  `❌ تم رفض لقطة ${data.lastRejectedNotice.playerName} — الجولة مستمرة!`
-                );
-              }
-            } else if (curr === "round_result") {
-              if (data.lastRoundOutcome?.reason === "accepted") {
-                soundFX.accepted();
-              } else {
-                soundFX.rejected();
-              }
-            } else if (curr === "finished") {
-              soundFX.victory();
-            }
-          }
-          prevPhaseRef.current = curr;
-        }
-
         setRoom(data);
         setRoomError(null);
         setIsLoadingRoom(false);
@@ -177,6 +180,69 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     );
 
     return () => unsubscribe();
+  }, [firebaseReady, roomCode]);
+
+  // 2) Separate Subscription to Game State (`rooms/{code}/state/current`)
+  useEffect(() => {
+    if (!firebaseReady || !roomCode) return;
+
+    const unsubscribe = subscribeToGameState(
+      roomCode,
+      (state) => {
+        // Jibha sound & shutter flash transitions
+        const prevJibha = prevJibhaPhaseRef.current;
+        const currJibha = state.jibha.phase;
+        if (prevJibha && prevJibha !== currJibha) {
+          if (currJibha === "reviewing") {
+            soundFX.claimBuzz();
+            if (state.jibha.claim?.playerId) {
+              triggerShutterFlash(state.jibha.claim.playerId);
+            }
+          } else if (prevJibha === "reviewing" && currJibha === "active") {
+            soundFX.rejected();
+            if (state.jibha.lastRejectedNotice) {
+              showToast(
+                `❌ تم رفض لقطة ${state.jibha.lastRejectedNotice.playerName} — الجولة مستمرة!`
+              );
+            }
+          } else if (currJibha === "round_result") {
+            if (state.jibha.lastRoundOutcome?.reason === "accepted") {
+              soundFX.accepted();
+            } else {
+              soundFX.rejected();
+            }
+          } else if (currJibha === "finished") {
+            soundFX.victory();
+          }
+        }
+        prevJibhaPhaseRef.current = currJibha;
+
+        // Sound cues for Meen Akthar & Bara transitions
+        const otherPhaseKey = `${state.activeGame}:${state.meenAkthar.phase}:${state.bara.phase}`;
+        const prevOther = prevOtherPhaseRef.current;
+        if (prevOther && prevOther !== otherPhaseKey) {
+          if (
+            state.meenAkthar.phase === "finished" ||
+            state.bara.phase === "finished"
+          ) {
+            soundFX.victory();
+          } else if (
+            state.meenAkthar.phase === "reveal" ||
+            state.bara.phase === "round_result"
+          ) {
+            soundFX.accepted();
+          }
+        }
+        prevOtherPhaseRef.current = otherPhaseKey;
+
+        setGameState(state);
+      },
+      () => {
+        // Ignore transient subdoc errors when room is deleted
+      }
+    );
+
+    return () => unsubscribe();
   }, [firebaseReady, roomCode, showToast, triggerShutterFlash]);
 
   const isKicked = Boolean(
@@ -184,6 +250,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   );
   const isJoined = Boolean(room && myId && room.players[myId] && !isKicked);
   const isHost = Boolean(room && myId && room.hostId === myId);
+  const activeGame: GameId = room?.activeGame ?? "jibha";
 
   const playersList = useMemo(
     () => (room ? Object.values(room.players) : []),
@@ -195,7 +262,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     [playersList, myId]
   );
 
-  // Local Camera & Microphone (always stays live during snapshot review)
+  // Local Camera & Microphone (always stays live across game switches & snapshots)
   const {
     localStream,
     isMicMuted,
@@ -324,23 +391,32 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     router.push("/");
   };
 
-  const handleKickPlayer = async (targetPlayerId: string) => {
-    if (!isHost) return;
-    try {
-      await kickPlayer({
-        roomCode,
-        hostId: myId,
-        targetPlayerId,
-      });
-      showToast("تم طرد اللاعب من الغرفة.");
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "تعذر طرد اللاعب.");
-    }
-  };
+  const handleKickPlayer = useCallback(
+    async (targetPlayerId: string) => {
+      if (!isHost) return;
+      try {
+        await kickPlayer({
+          roomCode,
+          hostId: myId,
+          targetPlayerId,
+        });
+        showToast("تم طرد اللاعب من الغرفة.");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "تعذر طرد اللاعب.");
+      }
+    },
+    [isHost, roomCode, myId, showToast]
+  );
 
   const handleUpdateSettings = async (nextSettings: RoomSettings) => {
     if (!isHost) return;
     await updateRoomSettings({ roomCode, settings: nextSettings });
+  };
+
+  const handleSwitchGame = async (nextGame: GameId) => {
+    if (!isHost) return;
+    await switchActiveGame({ roomCode, hostId: myId, nextGame });
+    showToast(`تم التحويل إلى لعبة ${getGameMeta(nextGame).name}!`);
   };
 
   const handleStartGame = async () => {
@@ -354,10 +430,9 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   }, [isHost, roomCode, myId]);
 
   const handleClaim = async () => {
-    if (!room || room.phase !== "active" || isClaiming) return;
+    if (gameState.jibha.phase !== "active" || isClaiming) return;
     setIsClaiming(true);
     try {
-      // Instant visual shutter flash + click while keeping live video running
       soundFX.shutterClick();
       triggerShutterFlash(myId);
 
@@ -418,6 +493,49 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     await returnToLobby({ roomCode, hostId: myId });
   };
 
+  // Direct camera-tile tap vote handler for Meen Akthar & Bara
+  const handleSelectTileVote = useCallback(
+    (targetPlayerId: string) => {
+      if (activeGame === "meen_akthar" && gameState.meenAkthar.phase === "voting") {
+        void castMeenAktharVote({
+          roomCode,
+          voterId: myId,
+          targetPlayerId,
+        });
+      } else if (activeGame === "bara" && gameState.bara.phase === "voting") {
+        void castBaraVote({
+          roomCode,
+          voterId: myId,
+          suspectPlayerId: targetPlayerId,
+        });
+      }
+    },
+    [activeGame, gameState.meenAkthar.phase, gameState.bara.phase, roomCode, myId]
+  );
+
+  // Memoize CameraGrid vote badges so VideoTiles don't re-render unnecessarily
+  const voteBadges = useMemo(() => {
+    if (
+      activeGame === "meen_akthar" &&
+      gameState.meenAkthar.phase === "reveal"
+    ) {
+      const map: Record<string, string> = {};
+      for (const [pid, count] of Object.entries(
+        gameState.meenAkthar.voteCounts
+      )) {
+        if (count > 0) {
+          map[pid] = `${count} ${count === 1 ? "صوت" : "أصوات"}`;
+        }
+      }
+      return map;
+    }
+    return undefined;
+  }, [activeGame, gameState.meenAkthar.phase, gameState.meenAkthar.voteCounts]);
+
+  const stableCopyInvite = useCallback(() => {
+    void handleCopyInvite();
+  }, [handleCopyInvite]);
+
   // --- Non-joined / Edge States ---
 
   if (!firebaseReady) {
@@ -462,7 +580,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         </p>
         <Link
           href="/"
-          className="bg-theme-gradient shadow-theme-glow flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black text-[var(--accent-fg)] transition"
+          className="bg-theme-gradient flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black text-[var(--accent-fg)] transition"
         >
           <Home className="h-4 w-4" />
           <span>العودة للصفحة الرئيسية</span>
@@ -485,7 +603,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         </p>
         <Link
           href="/"
-          className="bg-theme-gradient shadow-theme-glow flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black text-[var(--accent-fg)] transition"
+          className="bg-theme-gradient flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black text-[var(--accent-fg)] transition"
         >
           <Home className="h-4 w-4" />
           <span>العودة للصفحة الرئيسية</span>
@@ -496,10 +614,11 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
 
   if (!isJoined) {
     const isFull = playersList.length >= MAX_PLAYERS;
+    const activeMeta = getGameMeta(activeGame);
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-4 py-8">
         <ThemeSwitcher variant="full" />
-        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-2xl">
+        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-6 shadow-2xl">
           <div className="mb-5 flex flex-col items-center text-center">
             <BrandLogo size="md" />
             <h1 className="mt-3 text-2xl font-black text-[var(--text-primary)]">
@@ -509,7 +628,8 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
               </span>
             </h1>
             <p className="mt-1 text-xs font-semibold text-[var(--text-muted)]">
-              اللاعبون الحاليون: {playersList.length} / {MAX_PLAYERS}
+              {activeMeta.emoji} {activeMeta.name} • اللاعبون:{" "}
+              {playersList.length} / {MAX_PLAYERS}
             </p>
           </div>
 
@@ -556,7 +676,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
               <button
                 type="submit"
                 disabled={isJoining}
-                className="bg-theme-gradient shadow-theme-glow w-full rounded-2xl py-3.5 text-base font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
+                className="bg-theme-gradient w-full rounded-2xl py-3.5 text-base font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
               >
                 {isJoining ? "جاري الدخول..." : "دخول وفتح الكاميرا"}
               </button>
@@ -567,20 +687,52 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     );
   }
 
-  // --- Main In-Room Game Interface ---
+  // --- Main In-Room Unified Multi-Game Interface ---
 
-  const isActiveRound = room.phase === "active";
+  const activeGameMeta = getGameMeta(activeGame);
+
+  const isInLobby =
+    (activeGame === "jibha" && gameState.jibha.phase === "lobby") ||
+    (activeGame === "meen_akthar" && gameState.meenAkthar.phase === "lobby") ||
+    (activeGame === "bara" && gameState.bara.phase === "lobby");
+
+  const isGameFinished =
+    (activeGame === "jibha" && gameState.jibha.phase === "finished") ||
+    (activeGame === "meen_akthar" &&
+      gameState.meenAkthar.phase === "finished") ||
+    (activeGame === "bara" && gameState.bara.phase === "finished");
+
+  const currentRoundNumber =
+    activeGame === "jibha"
+      ? gameState.jibha.currentRound
+      : activeGame === "meen_akthar"
+      ? gameState.meenAkthar.currentRound
+      : gameState.bara.currentRound;
+
+  const isJibhaActive =
+    activeGame === "jibha" && gameState.jibha.phase === "active";
+
+  const isTileVoteSelectable =
+    (activeGame === "meen_akthar" && gameState.meenAkthar.phase === "voting") ||
+    (activeGame === "bara" && gameState.bara.phase === "voting");
+
+  const myVotedTargetId =
+    activeGame === "meen_akthar"
+      ? gameState.meenAkthar.votes[myId] ?? null
+      : activeGame === "bara"
+      ? gameState.bara.votes[myId] ?? null
+      : null;
 
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-5xl flex-col gap-1.5 overflow-hidden px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-2.5 sm:px-4">
-      {/* Top Bar */}
-      <header className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 backdrop-blur-md sm:px-3 sm:py-2">
-        <div className="flex items-center gap-2">
+      {/* Top Bar (shrink-0, zero backdrop-blur for smooth iPadOS Safari FPS) */}
+      <header className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 sm:px-3 sm:py-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <BrandLogo size="sm" />
           <button
             type="button"
-            onClick={() => void handleCopyInvite()}
-            className="flex items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--text-primary)] transition hover:border-[var(--accent-border)]"
+            onClick={stableCopyInvite}
+            className="flex items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2 py-1 text-xs font-bold text-[var(--text-primary)] transition hover:border-[var(--accent-border)]"
           >
             <span
               dir="ltr"
@@ -594,14 +746,27 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
               <Copy className="h-3.5 w-3.5 text-[var(--text-muted)]" />
             )}
           </button>
-          {room.phase !== "lobby" && (
-            <span className="rounded-xl bg-[var(--accent-soft-bg)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent-text)]">
-              جولة {room.currentRound}/{room.settings.totalRounds}
+
+          {!isInLobby && (
+            <span className="hidden rounded-xl bg-[var(--accent-soft-bg)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent-text)] sm:inline-block">
+              {activeGameMeta.emoji} {currentRoundNumber}/
+              {room.settings.totalRounds}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5">
+          {isHost && (
+            <button
+              type="button"
+              onClick={() => setIsGameSwitcherOpen(true)}
+              title="تغيير اللعبة"
+              className="flex items-center gap-1 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-2 py-2 text-xs font-extrabold text-[var(--accent-text)] transition hover:opacity-90 sm:px-2.5"
+            >
+              <Gamepad2 className="h-4 w-4" />
+              <span className="hidden md:inline">تغيير اللعبة</span>
+            </button>
+          )}
           <ThemeSwitcher variant="compact" />
           <button
             type="button"
@@ -620,7 +785,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           <button
             type="button"
             onClick={() => void handleLeaveRoom()}
-            className="flex items-center gap-1 rounded-xl bg-rose-500/15 px-2.5 py-2 text-xs font-bold text-rose-500 transition hover:bg-rose-500 hover:text-white"
+            className="flex items-center gap-1 rounded-xl bg-rose-500/15 px-2 py-2 text-xs font-bold text-rose-500 transition hover:bg-rose-500 hover:text-white sm:px-2.5"
           >
             <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">خروج</span>
@@ -645,19 +810,19 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
 
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed left-1/2 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-50 -translate-x-1/2 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-solid)] px-4 py-2 text-xs font-extrabold text-[var(--accent-text)] shadow-2xl sm:text-sm">
+        <div className="fixed left-1/2 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-50 -translate-x-1/2 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-solid)] px-4 py-2 text-xs font-extrabold text-[var(--accent-text)] shadow-xl sm:text-sm">
           {toastMessage}
         </div>
       )}
 
-      {/* Active Round Prompt Banner — Pinned with shrink-0 so it never clips on iPad Portrait/Landscape */}
-      {isActiveRound && room.currentPrompt && (
-        <section className="animate-pop-in relative shrink-0 overflow-hidden rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--bg-surface)] px-3 py-2 text-center shadow-theme-glow backdrop-blur-md sm:px-4 sm:py-2.5 lg:py-3">
+      {/* Game-Specific Top Prompt Banner (Pinned with shrink-0) */}
+      {isJibhaActive && gameState.jibha.currentPrompt && (
+        <section className="animate-pop-in relative shrink-0 overflow-hidden rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--bg-surface-solid)] px-3 py-2 text-center sm:px-4 sm:py-2.5 lg:py-3">
           <div className="pointer-events-none absolute inset-0 bg-[var(--accent-soft-bg)]" />
           <div className="relative">
             <div className="mb-0.5 flex items-center justify-center gap-2 sm:mb-1">
               <span className="bg-theme-gradient rounded-full px-2.5 py-0.5 text-[11px] font-black text-[var(--accent-fg)]">
-                {PROMPT_CATEGORY_LABELS[room.currentPrompt.category]}
+                {PROMPT_CATEGORY_LABELS[gameState.jibha.currentPrompt.category]}
               </span>
               {isHost && (
                 <button
@@ -671,14 +836,43 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
               )}
             </div>
             <h2 className="text-lg font-black leading-snug text-[var(--text-primary)] sm:text-2xl lg:text-3xl">
-              <span className="ml-2">{room.currentPrompt.emoji}</span>
-              {room.currentPrompt.text}
+              <span className="ml-2">{gameState.jibha.currentPrompt.emoji}</span>
+              {gameState.jibha.currentPrompt.text}
             </h2>
           </div>
         </section>
       )}
 
-      {/* 2x2 Camera Grid */}
+      {activeGame === "meen_akthar" &&
+        (gameState.meenAkthar.phase === "voting" ||
+          gameState.meenAkthar.phase === "reveal") && (
+          <MeenAktharBanner
+            state={gameState.meenAkthar}
+            players={playersList}
+            totalRounds={room.settings.totalRounds}
+            myId={myId}
+            isHost={isHost}
+            onRevealEarly={() => revealMeenAktharEarly({ roomCode, hostId: myId })}
+          />
+        )}
+
+      {activeGame === "bara" &&
+        (gameState.bara.phase === "reveal_roles" ||
+          gameState.bara.phase === "discussion" ||
+          gameState.bara.phase === "voting") && (
+          <BaraBanner
+            state={gameState.bara}
+            players={playersList}
+            totalRounds={room.settings.totalRounds}
+            myId={myId}
+            isHost={isHost}
+            onAdvancePhase={(target) =>
+              advanceBaraPhase({ roomCode, hostId: myId, targetPhase: target })
+            }
+          />
+        )}
+
+      {/* Persistent 2x2 Camera Grid (flex-1 min-h-0, React.memo isolated!) */}
       <CameraGrid
         players={playersList}
         myId={myId}
@@ -688,47 +882,94 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         connectionStates={connectionStates}
         isCameraOff={isCameraOff}
         facingMode={facingMode}
-        claimantId={room.claim?.playerId ?? null}
+        claimantId={
+          activeGame === "jibha" ? gameState.jibha.claim?.playerId ?? null : null
+        }
         flashedPlayerId={flashState.playerId}
         flashNonce={flashState.nonce}
+        voteSelectable={isTileVoteSelectable}
+        votedTargetId={myVotedTargetId}
+        disallowSelfVote={activeGame === "bara"}
+        voteBadges={voteBadges}
+        onSelectVote={handleSelectTileVote}
         onLocalVideoRef={handleLocalVideoRef}
         onKickPlayer={handleKickPlayer}
         onReconnectPeer={reconnectPeer}
-        onCopyInvite={() => void handleCopyInvite()}
+        onCopyInvite={stableCopyInvite}
       />
 
-      {/* Bottom Action Area — Pinned with shrink-0 so submit button & media controls always remain visible */}
+      {/* Bottom Action Area — Pinned with shrink-0 */}
       <div className="shrink-0 space-y-1.5 sm:space-y-2">
-        {/* Giant "جِبْتها! وصلت!" Button — ONLY during active round */}
-        {isActiveRound && (
+        {/* Jibha Giant Submit Button */}
+        {isJibhaActive && (
           <button
             type="button"
             disabled={isClaiming}
             onClick={() => void handleClaim()}
-            className="bg-theme-gradient animate-pulse-glow flex w-full shrink-0 items-center justify-center gap-2.5 rounded-2xl py-3.5 text-xl font-black text-[var(--accent-fg)] shadow-2xl transition active:scale-[0.97] disabled:opacity-65 sm:gap-3 sm:rounded-3xl sm:py-4 sm:text-2xl lg:py-5 lg:text-3xl"
+            className="bg-theme-gradient flex w-full shrink-0 items-center justify-center gap-2.5 rounded-2xl py-3.5 text-xl font-black text-[var(--accent-fg)] shadow-lg transition active:scale-[0.97] disabled:opacity-65 sm:gap-3 sm:rounded-3xl sm:py-4 sm:text-2xl lg:py-5 lg:text-3xl"
           >
             <Hand className="h-6 w-6 stroke-[2.75] sm:h-7 sm:w-7 lg:h-8 lg:w-8" />
-            <span>{isClaiming ? "جاري التقاط اللقطة..." : "جِبْتها! وصلت! 🎯"}</span>
+            <span>
+              {isClaiming ? "جاري التقاط اللقطة..." : "جِبْتها! وصلت! 🎯"}
+            </span>
           </button>
         )}
 
-        {/* Lobby Controls */}
-        {room.phase === "lobby" && (
+        {/* Meen Akthar Bottom Controls */}
+        {activeGame === "meen_akthar" &&
+          (gameState.meenAkthar.phase === "voting" ||
+            gameState.meenAkthar.phase === "reveal") && (
+            <MeenAktharBottom
+              state={gameState.meenAkthar}
+              players={playersList}
+              totalRounds={room.settings.totalRounds}
+              myId={myId}
+              isHost={isHost}
+              onVote={(targetPlayerId) =>
+                castMeenAktharVote({ roomCode, voterId: myId, targetPlayerId })
+              }
+              onNextRound={() => nextMeenAktharRound({ roomCode, hostId: myId })}
+            />
+          )}
+
+        {/* Bara Al-Salfa Bottom Controls */}
+        {activeGame === "bara" &&
+          (gameState.bara.phase === "reveal_roles" ||
+            gameState.bara.phase === "voting") && (
+            <BaraBottom
+              state={gameState.bara}
+              players={playersList}
+              myId={myId}
+              isHost={isHost}
+              onMarkReady={() => markBaraRoleReady({ roomCode, playerId: myId })}
+              onAdvancePhase={(target) =>
+                advanceBaraPhase({ roomCode, hostId: myId, targetPhase: target })
+              }
+              onVote={(suspectPlayerId) =>
+                castBaraVote({ roomCode, voterId: myId, suspectPlayerId })
+              }
+            />
+          )}
+
+        {/* Unified Lobby Controls */}
+        {isInLobby && (
           <LobbyControls
             roomCode={room.code}
+            activeGame={activeGame}
             playerCount={playersList.length}
             settings={room.settings}
             isHost={isHost}
             copiedInvite={copiedInvite}
-            onCopyInvite={() => void handleCopyInvite()}
+            onCopyInvite={stableCopyInvite}
             onShareInvite={() => void handleShareInvite()}
             onUpdateSettings={handleUpdateSettings}
+            onOpenGameSwitcher={() => setIsGameSwitcherOpen(true)}
             onStartGame={handleStartGame}
           />
         )}
 
-        {/* Compact Camera & Mic Controls Dock */}
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 backdrop-blur-md sm:gap-2 sm:px-3 sm:py-2">
+        {/* Compact Camera & Mic Controls Dock (zero backdrop-blur) */}
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5 sm:gap-2 sm:px-3 sm:py-2">
           <button
             type="button"
             onClick={toggleMic}
@@ -791,48 +1032,79 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         </div>
       </div>
 
-      {/* Phase Overlays */}
-      {room.phase === "countdown" && (
+      {/* Overlays */}
+      {activeGame === "jibha" && gameState.jibha.phase === "countdown" && (
         <CountdownOverlay
-          roundNumber={room.currentRound}
+          roundNumber={gameState.jibha.currentRound}
           totalRounds={room.settings.totalRounds}
-          countdownStartedAt={room.countdownStartedAt}
+          countdownStartedAt={gameState.jibha.countdownStartedAt}
           isHost={isHost}
           onFinishAsHost={handleCountdownFinish}
         />
       )}
 
-      {room.phase === "reviewing" && room.claim && (
-        <ReviewModal
-          claim={room.claim}
-          prompt={room.currentPrompt}
-          players={room.players}
-          myId={myId}
-          isHost={isHost}
-          claimantLiveStream={
-            room.claim.playerId === myId
-              ? localStream
-              : remoteStreams[room.claim.playerId] ?? null
-          }
-          isClaimantLocalFront={
-            room.claim.playerId === myId && facingMode === "user"
-          }
-          onVote={handleVote}
-          onRequestVar={handleRequestVar}
-        />
-      )}
+      {activeGame === "jibha" &&
+        gameState.jibha.phase === "reviewing" &&
+        gameState.jibha.claim && (
+          <ReviewModal
+            claim={gameState.jibha.claim}
+            prompt={gameState.jibha.currentPrompt}
+            players={room.players}
+            myId={myId}
+            isHost={isHost}
+            claimantLiveStream={
+              gameState.jibha.claim.playerId === myId
+                ? localStream
+                : remoteStreams[gameState.jibha.claim.playerId] ?? null
+            }
+            isClaimantLocalFront={
+              gameState.jibha.claim.playerId === myId && facingMode === "user"
+            }
+            onVote={handleVote}
+            onRequestVar={handleRequestVar}
+          />
+        )}
 
-      {(room.phase === "round_result" || room.phase === "finished") && (
+      {activeGame === "bara" &&
+        (gameState.bara.phase === "outsider_guess" ||
+          gameState.bara.phase === "round_result") && (
+          <BaraOverlay
+            state={gameState.bara}
+            players={room.players}
+            totalRounds={room.settings.totalRounds}
+            myId={myId}
+            isHost={isHost}
+            onSubmitGuess={(guessedWord) =>
+              submitBaraOutsiderGuess({ roomCode, playerId: myId, guessedWord })
+            }
+            onNextRound={() => nextBaraRound({ roomCode, hostId: myId })}
+          />
+        )}
+
+      {((activeGame === "jibha" && gameState.jibha.phase === "round_result") ||
+        isGameFinished) && (
         <LeaderboardOverlay
-          mode={room.phase}
+          mode={isGameFinished ? "finished" : "round_result"}
+          activeGame={activeGame}
           players={playersList}
-          currentRound={room.currentRound}
+          currentRound={currentRoundNumber}
           totalRounds={room.settings.totalRounds}
-          lastOutcome={room.lastRoundOutcome}
+          lastOutcome={
+            activeGame === "jibha" ? gameState.jibha.lastRoundOutcome : null
+          }
           isHost={isHost}
           onNextRound={handleNextRound}
           onRematch={handleRematch}
           onReturnToLobby={handleReturnToLobby}
+          onOpenGameSwitcher={() => setIsGameSwitcherOpen(true)}
+        />
+      )}
+
+      {isGameSwitcherOpen && isHost && (
+        <GameSwitcherModal
+          activeGame={activeGame}
+          onSelectGame={handleSwitchGame}
+          onClose={() => setIsGameSwitcherOpen(false)}
         />
       )}
     </div>

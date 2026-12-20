@@ -58,7 +58,7 @@ export function CountdownOverlay({
   }, [countdownStartedAt, isHost, onFinishAsHost]);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[var(--overlay-backdrop)] px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] backdrop-blur-sm">
+    <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[var(--overlay-backdrop)] px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="mb-3 shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-solid)] px-5 py-1.5 text-sm font-extrabold text-[var(--accent-text)] shadow-lg sm:mb-4">
         الجولة {roundNumber} من {totalRounds} • استعدوا!
       </div>

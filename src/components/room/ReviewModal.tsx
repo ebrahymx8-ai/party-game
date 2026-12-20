@@ -256,7 +256,7 @@ export function ReviewModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xs sm:px-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
       <div
         className={`animate-pop-in max-h-[92dvh] w-full overflow-y-auto rounded-3xl border-2 border-[var(--accent-border)] bg-[var(--bg-surface-solid)] shadow-2xl shadow-black/50 transition-all ${
           isVarOpen ? "max-w-2xl" : "max-w-lg"
@@ -324,7 +324,7 @@ export function ReviewModal({
                   className="max-h-[40dvh] w-full object-contain"
                 />
 
-                <span className="absolute bottom-2.5 right-2.5 z-10 rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
+                <span className="absolute bottom-2.5 right-2.5 z-10 rounded-lg bg-slate-950/85 px-2.5 py-1 text-[11px] font-bold text-white">
                   لقطة ثابتة للتحكيم
                 </span>
 
@@ -474,7 +474,7 @@ export function ReviewModal({
                     className="max-h-full max-w-full object-contain transition-transform duration-100 will-change-transform"
                   />
 
-                  <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
+                  <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-lg bg-slate-950/85 px-2.5 py-1 text-[11px] font-bold text-white">
                     <Move className="h-3.5 w-3.5 text-amber-300" />
                     <span>
                       {compareWithLive
@@ -508,7 +508,7 @@ export function ReviewModal({
                       </p>
                     )}
 
-                    <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] font-bold text-emerald-400 backdrop-blur-sm">
+                    <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-lg bg-slate-950/85 px-2.5 py-1 text-[11px] font-bold text-emerald-400">
                       <Radio className="h-3.5 w-3.5 animate-pulse" />
                       <span>كاميرا {claim.playerName} مباشر الآن</span>
                     </div>

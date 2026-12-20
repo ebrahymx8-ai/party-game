@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   Camera,
+  Check,
   Crown,
   Loader2,
   RefreshCw,
@@ -24,12 +25,16 @@ interface VideoTileProps {
   connectionState?: RTCPeerConnectionState;
   isClaimant?: boolean;
   flashNonce?: number;
+  voteSelectable?: boolean;
+  isVotedTarget?: boolean;
+  voteBadgeText?: string | null;
+  onSelectVote?: (playerId: string) => void;
   onLocalVideoRef?: (el: HTMLVideoElement | null) => void;
   onKick?: (playerId: string) => void;
   onReconnect?: (playerId: string) => void;
 }
 
-export function VideoTile({
+function VideoTileComponent({
   player,
   stream,
   isLocal,
@@ -39,6 +44,10 @@ export function VideoTile({
   connectionState,
   isClaimant = false,
   flashNonce = 0,
+  voteSelectable = false,
+  isVotedTarget = false,
+  voteBadgeText = null,
+  onSelectVote,
   onLocalVideoRef,
   onKick,
   onReconnect,
@@ -46,13 +55,14 @@ export function VideoTile({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [confirmKick, setConfirmKick] = useState(false);
 
+  // Only update srcObject when the MediaStream reference itself changes
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
 
     if (stream && el.srcObject !== stream) {
       el.srcObject = stream;
-    } else if (!stream) {
+    } else if (!stream && el.srcObject !== null) {
       el.srcObject = null;
     }
   }, [stream]);
@@ -87,13 +97,35 @@ export function VideoTile({
       connectionState === "new" ||
       connectionState === "connecting");
 
-  const canKick = isHostViewer && !isLocal && !player.isHost && Boolean(onKick);
+  const canKick =
+    isHostViewer && !isLocal && !player.isHost && Boolean(onKick) && !voteSelectable;
+
+  const isHighlighted = isClaimant || isVotedTarget;
 
   return (
     <div
-      className={`relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-[var(--tile-bg)] transition-all ${
-        isClaimant
-          ? "border-[var(--accent-mid)] ring-4 ring-[var(--accent-glow)]"
+      role={voteSelectable ? "button" : undefined}
+      tabIndex={voteSelectable ? 0 : undefined}
+      onClick={
+        voteSelectable && onSelectVote
+          ? () => onSelectVote(player.id)
+          : undefined
+      }
+      onKeyDown={
+        voteSelectable && onSelectVote
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onSelectVote(player.id);
+              }
+            }
+          : undefined
+      }
+      className={`relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-[var(--tile-bg)] transition-colors ${
+        isHighlighted
+          ? "border-[var(--accent-mid)] ring-2 ring-[var(--accent-mid)]"
+          : voteSelectable
+          ? "cursor-pointer border-[var(--tile-border)] hover:border-[var(--accent-border)]"
           : "border-[var(--tile-border)]"
       }`}
     >
@@ -103,7 +135,7 @@ export function VideoTile({
         autoPlay
         playsInline
         muted={isLocal}
-        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
+        className={`absolute inset-0 h-full w-full object-cover ${
           shouldMirror ? "-scale-x-100" : ""
         } ${hasLiveVideo ? "opacity-100" : "opacity-0"}`}
       />
@@ -130,7 +162,7 @@ export function VideoTile({
       {!hasLiveVideo && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[var(--tile-bg)] p-2 text-center sm:gap-2 sm:p-3">
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-black text-slate-950 shadow-lg sm:h-12 sm:w-12 sm:text-xl"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-black text-slate-950 sm:h-12 sm:w-12 sm:text-xl"
             style={{ backgroundColor: player.avatarColor }}
           >
             {player.name.slice(0, 1)}
@@ -154,7 +186,10 @@ export function VideoTile({
               {onReconnect && (
                 <button
                   type="button"
-                  onClick={() => onReconnect(player.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onReconnect(player.id);
+                  }}
                   className="flex items-center gap-1 rounded-lg bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent-text)] hover:bg-[var(--bg-control-hover)]"
                 >
                   <RefreshCw className="h-3 w-3" />
@@ -170,11 +205,11 @@ export function VideoTile({
         </div>
       )}
 
-      {/* Top Gradient Overlay for readable camera badges in both dark & light modes */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-slate-950/75 to-transparent" />
+      {/* Lightweight Top Scrim (no backdrop-blur for smooth Safari/iPadOS FPS) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-slate-950/75 to-transparent" />
 
       {/* Top Right: Name + Host Badge */}
-      <div className="absolute right-2 top-2 z-10 flex max-w-[66%] items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-white backdrop-blur-sm">
+      <div className="absolute right-2 top-2 z-10 flex max-w-[66%] items-center gap-1.5 rounded-full bg-slate-950/85 px-2.5 py-1 text-white">
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
           style={{ backgroundColor: player.avatarColor }}
@@ -192,7 +227,7 @@ export function VideoTile({
       </div>
 
       {/* Top Left: Score Pill */}
-      <div className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-black text-amber-300 backdrop-blur-sm">
+      <div className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded-full bg-slate-950/85 px-2.5 py-1 text-xs font-black text-amber-300">
         <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
         <span>{player.score}</span>
       </div>
@@ -203,11 +238,12 @@ export function VideoTile({
           {confirmKick ? (
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 setConfirmKick(false);
                 onKick?.(player.id);
               }}
-              className="flex items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-lg transition hover:bg-rose-500"
+              className="flex items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-rose-500"
             >
               <UserX className="h-3.5 w-3.5" />
               <span>تأكيد الطرد؟</span>
@@ -215,9 +251,12 @@ export function VideoTile({
           ) : (
             <button
               type="button"
-              onClick={() => setConfirmKick(true)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmKick(true);
+              }}
               title="طرد اللاعب"
-              className="flex items-center gap-1 rounded-xl bg-slate-950/75 px-2 py-1.5 text-[11px] font-bold text-rose-300 backdrop-blur-sm transition hover:bg-rose-600 hover:text-white"
+              className="flex items-center gap-1 rounded-xl bg-slate-950/80 px-2 py-1.5 text-[11px] font-bold text-rose-300 transition hover:bg-rose-600 hover:text-white"
             >
               <UserX className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">طرد</span>
@@ -226,9 +265,38 @@ export function VideoTile({
         </div>
       )}
 
+      {/* Interactive Vote CTA Overlay during Meen Akthar / Bara Voting */}
+      {voteSelectable && (
+        <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex items-center justify-center">
+          <span
+            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-black ${
+              isVotedTarget
+                ? "bg-theme-gradient text-[var(--accent-fg)]"
+                : "bg-slate-950/85 text-white"
+            }`}
+          >
+            {isVotedTarget ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                <span>تم اختياره ✓</span>
+              </>
+            ) : (
+              <span>اضغط للتصويت</span>
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* Vote Count / Result Pill */}
+      {!voteSelectable && voteBadgeText && (
+        <div className="bg-theme-gradient absolute bottom-2 right-2 z-10 rounded-xl px-2.5 py-1 text-xs font-black text-[var(--accent-fg)]">
+          {voteBadgeText}
+        </div>
+      )}
+
       {/* Claimant Snapshot Badge */}
       {isClaimant && (
-        <div className="bg-theme-gradient absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-black text-[var(--accent-fg)] shadow-lg">
+        <div className="bg-theme-gradient absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-black text-[var(--accent-fg)]">
           <Camera className="h-3.5 w-3.5" />
           <span>تم التقاط اللقطة</span>
         </div>
@@ -236,3 +304,5 @@ export function VideoTile({
     </div>
   );
 }
+
+export const VideoTile = memo(VideoTileComponent);

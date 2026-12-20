@@ -18,6 +18,13 @@ export interface UseLocalMediaResult {
   retryMedia: () => Promise<void>;
 }
 
+const buildVideoConstraints = (mode: FacingMode): MediaTrackConstraints => ({
+  facingMode: { ideal: mode },
+  width: { ideal: 480, max: 640 },
+  height: { ideal: 360, max: 480 },
+  frameRate: { ideal: 15, max: 24 },
+});
+
 export function useLocalMedia(enabled: boolean): UseLocalMediaResult {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [isMicMuted, setIsMicMuted] = useState(false);
@@ -55,11 +62,7 @@ export function useLocalMedia(enabled: boolean): UseLocalMediaResult {
         let stream: MediaStream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: { ideal: mode },
-              width: { ideal: 640 },
-              height: { ideal: 480 },
-            },
+            video: buildVideoConstraints(mode),
             audio: {
               echoCancellation: true,
               noiseSuppression: true,
@@ -68,11 +71,7 @@ export function useLocalMedia(enabled: boolean): UseLocalMediaResult {
         } catch {
           // Fallback to video-only if microphone isn't available
           stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: { ideal: mode },
-              width: { ideal: 640 },
-              height: { ideal: 480 },
-            },
+            video: buildVideoConstraints(mode),
             audio: false,
           });
         }
@@ -160,11 +159,7 @@ export function useLocalMedia(enabled: boolean): UseLocalMediaResult {
 
     try {
       const videoOnlyStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: nextMode },
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-        },
+        video: buildVideoConstraints(nextMode),
         audio: false,
       });
 

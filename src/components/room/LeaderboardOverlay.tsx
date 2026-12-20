@@ -1,11 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, Crown, RotateCcw, Settings2, Trophy } from "lucide-react";
-import type { LastRoundOutcome, Player } from "@/types/game";
+import {
+  ArrowLeft,
+  Crown,
+  Gamepad2,
+  RotateCcw,
+  Settings2,
+  Trophy,
+} from "lucide-react";
+import { getGameMeta } from "@/lib/games";
+import type { GameId, LastRoundOutcome, Player } from "@/types/game";
 
 interface LeaderboardOverlayProps {
   mode: "round_result" | "finished";
+  activeGame: GameId;
   players: Player[];
   currentRound: number;
   totalRounds: number;
@@ -14,12 +23,14 @@ interface LeaderboardOverlayProps {
   onNextRound: () => Promise<void>;
   onRematch: () => Promise<void>;
   onReturnToLobby: () => Promise<void>;
+  onOpenGameSwitcher: () => void;
 }
 
 const RANK_MEDALS = ["🥇", "🥈", "🥉", "4️⃣"];
 
 export function LeaderboardOverlay({
   mode,
+  activeGame,
   players,
   currentRound,
   totalRounds,
@@ -28,8 +39,10 @@ export function LeaderboardOverlay({
   onNextRound,
   onRematch,
   onReturnToLobby,
+  onOpenGameSwitcher,
 }: LeaderboardOverlayProps) {
   const [isActing, setIsActing] = useState(false);
+  const gameMeta = getGameMeta(activeGame);
 
   const sorted = [...players].sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
@@ -49,17 +62,18 @@ export function LeaderboardOverlay({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-5">
-      <div className="animate-pop-in max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] shadow-2xl shadow-black/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+      <div className="animate-pop-in max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] shadow-2xl">
         {/* Top Banner */}
         <div className="border-b border-[var(--border-subtle)] bg-[var(--accent-soft-bg)] p-5 text-center">
           {mode === "finished" ? (
             <div className="space-y-2">
-              <div className="bg-theme-gradient mx-auto flex h-14 w-14 items-center justify-center rounded-2xl text-[var(--accent-fg)] shadow-theme-glow">
+              <div className="bg-theme-gradient mx-auto flex h-14 w-14 items-center justify-center rounded-2xl text-[var(--accent-fg)]">
                 <Trophy className="h-8 w-8" />
               </div>
               <p className="text-xs font-bold text-[var(--accent-text)]">
-                انتهت جميع الجولات ({totalRounds} / {totalRounds})
+                {gameMeta.emoji} {gameMeta.name} • انتهت جميع الجولات (
+                {totalRounds}/{totalRounds})
               </p>
               <h2 className="text-2xl font-black text-[var(--text-primary)]">
                 {winners.length === 1
@@ -146,7 +160,7 @@ export function LeaderboardOverlay({
                   type="button"
                   disabled={isActing}
                   onClick={() => void runAction(onNextRound)}
-                  className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
+                  className="bg-theme-gradient flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
                 >
                   <span>الجولة التالية</span>
                   <ArrowLeft className="h-5 w-5" />
@@ -157,29 +171,40 @@ export function LeaderboardOverlay({
                 </p>
               )
             ) : isHost ? (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <button
                   type="button"
                   disabled={isActing}
                   onClick={() => void runAction(onRematch)}
-                  className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
+                  className="bg-theme-gradient flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
                 >
                   <RotateCcw className="h-5 w-5" />
                   <span>جولة جديدة بنفس اللاعبين</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={isActing}
-                  onClick={() => void runAction(onReturnToLobby)}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-control)] py-3 text-sm font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)] disabled:opacity-60"
-                >
-                  <Settings2 className="h-4 w-4" />
-                  <span>العودة للوبي لتغيير الإعدادات</span>
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={isActing}
+                    onClick={onOpenGameSwitcher}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] py-2.5 text-xs font-extrabold text-[var(--accent-text)] transition disabled:opacity-60"
+                  >
+                    <Gamepad2 className="h-4 w-4" />
+                    <span>تغيير اللعبة</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isActing}
+                    onClick={() => void runAction(onReturnToLobby)}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-control)] py-2.5 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)] disabled:opacity-60"
+                  >
+                    <Settings2 className="h-4 w-4" />
+                    <span>العودة للوبي</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <p className="rounded-2xl bg-[var(--bg-subtle)] py-3 text-center text-sm font-bold text-[var(--text-muted)]">
-                بانتظار المضيف لبدء جولة جديدة...
+                بانتظار المضيف لبدء جولة جديدة أو تغيير اللعبة...
               </p>
             )}
           </div>

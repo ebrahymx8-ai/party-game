@@ -1,14 +1,13 @@
 /**
- * Captures a crisp compressed JPEG snapshot from an active HTMLVideoElement
- * without pausing or interrupting the live WebRTC video stream.
- * Keeps size well below Firestore's 1MB document limit (~45-95KB) while staying sharp for VAR zoom.
+ * Captures a compressed JPEG snapshot (quality 0.7, max 640px wide) from an active
+ * HTMLVideoElement without pausing or interrupting the live WebRTC video stream.
  */
 export function captureVideoSnapshot(
   video: HTMLVideoElement | null,
   mirror = false
 ): string {
   const canvas = document.createElement("canvas");
-  const maxWidth = 800;
+  const maxWidth = 640;
 
   if (video && video.videoWidth > 0 && video.videoHeight > 0) {
     const scale = Math.min(1, maxWidth / video.videoWidth);
@@ -25,9 +24,9 @@ export function captureVideoSnapshot(
       }
       ctx.drawImage(video, 0, 0, width, height);
 
-      let dataUrl = canvas.toDataURL("image/jpeg", 0.74);
-      if (dataUrl.length > 220_000) {
-        dataUrl = canvas.toDataURL("image/jpeg", 0.52);
+      let dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+      if (dataUrl.length > 160_000) {
+        dataUrl = canvas.toDataURL("image/jpeg", 0.5);
       }
       return dataUrl;
     }

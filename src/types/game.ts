@@ -1,10 +1,6 @@
-export type RoomPhase =
-  | "lobby"
-  | "countdown"
-  | "active"
-  | "reviewing"
-  | "round_result"
-  | "finished";
+export type GameId = "jibha" | "meen_akthar" | "bara" | "uno" | "jackaroo";
+
+export type PlayableGameId = "jibha" | "meen_akthar" | "bara";
 
 export type RejectBehavior = "resume" | "next_round";
 
@@ -22,6 +18,19 @@ export interface GamePrompt {
   text: string;
   category: PromptCategory;
   emoji: string;
+}
+
+export interface MeenAktharQuestion {
+  id: string;
+  text: string;
+  emoji: string;
+}
+
+export interface BaraTopic {
+  id: string;
+  category: string;
+  word: string;
+  options: string[];
 }
 
 export interface Player {
@@ -61,13 +70,32 @@ export interface RoomSettings {
   onRejectBehavior: RejectBehavior;
 }
 
-export interface RoomData {
+/**
+ * Stored in `rooms/{roomCode}` — changes ONLY on player join/leave/kick,
+ * score updates, settings, or host switching `activeGame`.
+ * Keeping this separate from rapid `gameState` updates avoids re-rendering WebRTC/CameraGrid.
+ */
+export interface RoomMeta {
   code: string;
   hostId: string;
-  phase: RoomPhase;
+  activeGame: GameId;
   settings: RoomSettings;
   players: Record<string, Player>;
   kickedPlayerIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type JibhaPhase =
+  | "lobby"
+  | "countdown"
+  | "active"
+  | "reviewing"
+  | "round_result"
+  | "finished";
+
+export interface JibhaState {
+  phase: JibhaPhase;
   currentRound: number;
   currentPrompt: GamePrompt | null;
   usedPromptIds: string[];
@@ -76,6 +104,63 @@ export interface RoomData {
   claim: RoundClaim | null;
   lastRejectedNotice: RejectedNotice | null;
   lastRoundOutcome: LastRoundOutcome | null;
-  createdAt: number;
+}
+
+export type MeenAktharPhase = "lobby" | "voting" | "reveal" | "finished";
+
+export interface MeenAktharState {
+  phase: MeenAktharPhase;
+  currentRound: number;
+  currentQuestion: MeenAktharQuestion | null;
+  usedQuestionIds: string[];
+  /** voterId -> targetPlayerId */
+  votes: Record<string, string>;
+  winnerIds: string[];
+  voteCounts: Record<string, number>;
+}
+
+export type BaraPhase =
+  | "lobby"
+  | "reveal_roles"
+  | "discussion"
+  | "voting"
+  | "outsider_guess"
+  | "round_result"
+  | "finished";
+
+export interface BaraRoundSummary {
+  outsiderId: string;
+  outsiderName: string;
+  secretWord: string;
+  category: string;
+  caughtByVote: boolean;
+  outsiderGuessedWord: string | null;
+  outsiderRescued: boolean;
+  correctVoterIds: string[];
+  pointsAwarded: Record<string, number>;
+}
+
+export interface BaraState {
+  phase: BaraPhase;
+  currentRound: number;
+  topic: BaraTopic | null;
+  usedTopicIds: string[];
+  outsiderId: string | null;
+  readyPlayerIds: string[];
+  /** voterId -> suspectedPlayerId */
+  votes: Record<string, string>;
+  outsiderGuess: string | null;
+  summary: BaraRoundSummary | null;
+}
+
+/**
+ * Stored in `rooms/{roomCode}/state/current` — subscribable independently from RoomMeta
+ * so round timers, votes, and game phases never interrupt or re-render the camera mesh.
+ */
+export interface RoomGameState {
+  activeGame: GameId;
+  jibha: JibhaState;
+  meenAkthar: MeenAktharState;
+  bara: BaraState;
   updatedAt: number;
 }

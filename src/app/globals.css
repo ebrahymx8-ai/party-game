@@ -253,16 +253,6 @@ html[data-theme="girls"][data-mode="light"] {
   }
 }
 
-@keyframes pulse-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 var(--accent-glow);
-  }
-  50% {
-    box-shadow: 0 0 0 14px rgba(0, 0, 0, 0);
-  }
-}
-
 @keyframes shutter-flash {
   0% {
     opacity: 0.92;
@@ -276,13 +266,9 @@ html[data-theme="girls"][data-mode="light"] {
 }
 
 .animate-pop-in {
-  animation: pop-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 1.8s infinite;
+  animation: pop-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-shutter-flash {
-  animation: shutter-flash 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: shutter-flash 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

@@ -3,20 +3,21 @@
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Camera,
+  CheckCircle2,
+  Clock,
   Flame,
+  Gamepad2,
   LogIn,
   PlusCircle,
   Sparkles,
-  Trophy,
   Users,
-  Zap,
 } from "lucide-react";
 import {
   DEFAULT_ROUNDS,
   MAX_PLAYERS,
   ROUND_OPTIONS,
 } from "@/lib/constants";
+import { GAME_CATALOG, getGameMeta, isPlayableGame } from "@/lib/games";
 import {
   getOrCreatePlayerId,
   getSavedPlayerName,
@@ -30,7 +31,7 @@ import {
 import { BrandLogo } from "@/components/BrandLogo";
 import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
-import type { RejectBehavior } from "@/types/game";
+import type { PlayableGameId, RejectBehavior } from "@/types/game";
 
 const emptySubscribe = () => () => {};
 
@@ -43,6 +44,7 @@ export default function HomePage() {
   );
   const [nameInput, setNameInput] = useState<string | null>(null);
   const playerName = nameInput ?? savedName;
+  const [selectedGame, setSelectedGame] = useState<PlayableGameId>("jibha");
   const [roomCode, setRoomCode] = useState("");
   const [activeTab, setActiveTab] = useState<"create" | "join">("create");
   const [totalRounds, setTotalRounds] = useState<number>(DEFAULT_ROUNDS);
@@ -50,6 +52,10 @@ export default function HomePage() {
     useState<RejectBehavior>("resume");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const featuredGame = GAME_CATALOG[0];
+  const otherGames = GAME_CATALOG.slice(1);
+  const selectedGameMeta = getGameMeta(selectedGame);
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +73,7 @@ export default function HomePage() {
       const code = await createRoom({
         playerId,
         playerName: trimmed,
+        activeGame: selectedGame,
         totalRounds,
         onRejectBehavior,
       });
@@ -112,36 +119,143 @@ export default function HomePage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-6 sm:py-10">
+    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center px-4 py-6 sm:py-10">
       <div className="space-y-5">
         {/* Theme & Mode Selector */}
         <ThemeSwitcher variant="full" />
 
         {/* Hero */}
-        <header className="flex flex-col items-center space-y-3 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-4 py-1.5 text-xs font-bold text-[var(--accent-text)]">
-            <Sparkles className="h-4 w-4" />
-            <span>أونلاين بالكاميرا • حتى {MAX_PLAYERS} لاعبين</span>
+        <header className="flex flex-col items-center space-y-2.5 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-4 py-1 text-xs font-bold text-[var(--accent-text)]">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>غرفة واحدة وكاميرات مباشرة • حتى {MAX_PLAYERS} لاعبين</span>
           </div>
 
           <BrandLogo size="lg" showTagline asHeading />
-
-          <p className="mx-auto max-w-md text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-            ثبّت جوالك، افتح الكاميرا مع أصدقائك، واركض تجيب المطلوب قبل الكل!
-            أول من يضغط{" "}
-            <span className="font-extrabold text-[var(--accent-text)]">
-              جِبْتها! وصلت!
-            </span>{" "}
-            تُلتقط صورته للفوز بالنقطة.
-          </p>
         </header>
 
         <FirebaseConfigWarning />
 
-        {/* Main Card */}
-        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl shadow-black/20 backdrop-blur-md sm:p-6">
+        {/* Hub Games Selector: Featured Primary Game + Other Games */}
+        <section className="space-y-3">
+          {/* Primary Featured Card: جِيبها */}
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedGame("jibha");
+              setActiveTab("create");
+            }}
+            className={`relative w-full overflow-hidden rounded-3xl border-2 p-4 text-right transition sm:p-5 ${
+              selectedGame === "jibha"
+                ? "border-[var(--accent-mid)] bg-[var(--bg-surface-solid)] shadow-theme-glow"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] hover:border-[var(--accent-border)]"
+            }`}
+          >
+            <div className="pointer-events-none absolute inset-0 bg-[var(--accent-soft-bg)] opacity-70" />
+            <div className="relative flex items-start justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="bg-theme-gradient inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-black text-[var(--accent-fg)]">
+                    <Flame className="h-3 w-3" />
+                    <span>{featuredGame.shortTag}</span>
+                  </span>
+                  <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]">
+                    {featuredGame.badgeText}
+                  </span>
+                </div>
+                <h2 className="flex items-center gap-2 text-2xl font-black text-[var(--text-primary)] sm:text-3xl">
+                  <span>{featuredGame.emoji}</span>
+                  <span>{featuredGame.name}</span>
+                </h2>
+                <p className="max-w-lg text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
+                  {featuredGame.description}
+                </p>
+              </div>
+
+              <div
+                className={`mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
+                  selectedGame === "jibha"
+                    ? "bg-theme-gradient border-transparent text-[var(--accent-fg)]"
+                    : "border-[var(--border-strong)] bg-[var(--bg-subtle)] text-transparent"
+                }`}
+              >
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+            </div>
+          </button>
+
+          {/* Other Games Section */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--text-secondary)] sm:text-sm">
+                <Gamepad2 className="h-4 w-4 text-[var(--accent-text)]" />
+                <span>ألعاب أخرى في نفس الغرفة</span>
+              </h3>
+              <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                يمكنك التبديل بينها دون قطع الكاميرا
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {otherGames.map((game) => {
+                const isSelected = selectedGame === game.id;
+                const playable = game.enabled && isPlayableGame(game.id);
+                return (
+                  <button
+                    key={game.id}
+                    type="button"
+                    disabled={!playable}
+                    onClick={() => {
+                      if (playable) {
+                        setSelectedGame(game.id as PlayableGameId);
+                        setActiveTab("create");
+                      }
+                    }}
+                    className={`flex flex-col justify-between rounded-2xl border-2 p-3 text-right transition sm:p-3.5 ${
+                      !playable
+                        ? "cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-subtle)] opacity-75"
+                        : isSelected
+                        ? "border-[var(--accent-mid)] bg-[var(--bg-surface-solid)] shadow-theme-glow"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] hover:border-[var(--accent-border)]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-2xl leading-none">{game.emoji}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                          playable
+                            ? isSelected
+                              ? "bg-theme-gradient text-[var(--accent-fg)]"
+                              : "bg-emerald-500/15 text-emerald-500"
+                            : "bg-[var(--bg-control)] text-[var(--text-muted)]"
+                        }`}
+                      >
+                        {!playable && <Clock className="h-2.5 w-2.5" />}
+                        <span>
+                          {isSelected ? "مختارة ✓" : game.badgeText}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="mt-2">
+                      <p className="text-sm font-black text-[var(--text-primary)] sm:text-base">
+                        {game.name}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                        {game.description}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Create / Join Room Card */}
+        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-5 shadow-xl shadow-black/15 sm:p-6">
           {/* Player Name Input */}
-          <div className="mb-5 space-y-2">
+          <div className="mb-4 space-y-1.5">
             <label
               htmlFor="player-name"
               className="block text-sm font-bold text-[var(--text-primary)]"
@@ -155,12 +269,12 @@ export default function HomePage() {
               value={playerName}
               onChange={(e) => setNameInput(e.target.value)}
               placeholder="مثال: إبراهيم، سارة، فهد..."
-              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-3.5 text-base font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-mid)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-3 text-base font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-mid)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
             />
           </div>
 
           {/* Mode Tabs */}
-          <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1.5">
+          <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1.5">
             <button
               type="button"
               onClick={() => {
@@ -169,7 +283,7 @@ export default function HomePage() {
               }}
               className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition ${
                 activeTab === "create"
-                  ? "bg-theme-gradient text-[var(--accent-fg)] shadow-theme-glow"
+                  ? "bg-theme-gradient text-[var(--accent-fg)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
@@ -184,7 +298,7 @@ export default function HomePage() {
               }}
               className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition ${
                 activeTab === "join"
-                  ? "bg-theme-gradient text-[var(--accent-fg)] shadow-theme-glow"
+                  ? "bg-theme-gradient text-[var(--accent-fg)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
@@ -195,8 +309,18 @@ export default function HomePage() {
 
           {activeTab === "create" ? (
             <form onSubmit={handleCreateRoom} className="space-y-4">
+              {/* Selected Game Summary */}
+              <div className="flex items-center justify-between rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-3.5 py-2.5 text-xs">
+                <span className="font-bold text-[var(--text-secondary)]">
+                  اللعبة المختارة للبدء:
+                </span>
+                <span className="font-black text-[var(--accent-text)]">
+                  {selectedGameMeta.emoji} {selectedGameMeta.name}
+                </span>
+              </div>
+
               {/* Rounds selector */}
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <span className="block text-xs font-bold text-[var(--text-muted)]">
                   عدد الجولات
                 </span>
@@ -206,7 +330,7 @@ export default function HomePage() {
                       key={count}
                       type="button"
                       onClick={() => setTotalRounds(count)}
-                      className={`rounded-xl border py-2.5 text-sm font-extrabold transition ${
+                      className={`rounded-xl border py-2 text-sm font-extrabold transition ${
                         totalRounds === count
                           ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
                           : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
@@ -218,36 +342,38 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* On Reject setting */}
-              <div className="space-y-2">
-                <span className="block text-xs font-bold text-[var(--text-muted)]">
-                  عند رفض لقطة اللاعب
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setOnRejectBehavior("resume")}
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                      onRejectBehavior === "resume"
-                        ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
-                    }`}
-                  >
-                    استئناف نفس الجولة
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOnRejectBehavior("next_round")}
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                      onRejectBehavior === "next_round"
-                        ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
-                    }`}
-                  >
-                    الانتقال للأمر التالي
-                  </button>
+              {/* On Reject setting (specific to Jibha) */}
+              {selectedGame === "jibha" && (
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-[var(--text-muted)]">
+                    عند رفض لقطة اللاعب في جِيبها
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOnRejectBehavior("resume")}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        onRejectBehavior === "resume"
+                          ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      استئناف نفس الجولة
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnRejectBehavior("next_round")}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        onRejectBehavior === "next_round"
+                          ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      الانتقال للأمر التالي
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {error && (
                 <p className="rounded-xl border border-rose-500/40 bg-rose-500/12 px-3.5 py-2.5 text-sm font-semibold text-rose-500">
@@ -258,11 +384,13 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
+                className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-lg font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
               >
                 <Flame className="h-5 w-5" />
                 <span>
-                  {isSubmitting ? "جاري إنشاء الغرفة..." : "أنشئ غرفة وابدأ"}
+                  {isSubmitting
+                    ? "جاري إنشاء الغرفة..."
+                    : `أنشئ غرفة (${selectedGameMeta.name})`}
                 </span>
               </button>
             </form>
@@ -285,7 +413,7 @@ export default function HomePage() {
                     setRoomCode(normalizeRoomCode(e.target.value))
                   }
                   placeholder="ABC23"
-                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.25em] text-[var(--accent-text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-mid)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-3 text-center font-mono text-2xl font-black tracking-[0.25em] text-[var(--accent-text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-mid)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
                 />
               </div>
 
@@ -298,7 +426,7 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
+                className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-lg font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
               >
                 <LogIn className="h-5 w-5" />
                 <span>{isSubmitting ? "جاري الدخول..." : "دخول الغرفة"}</span>
@@ -307,40 +435,9 @@ export default function HomePage() {
           )}
         </section>
 
-        {/* Quick How-To Strip */}
-        <section className="grid grid-cols-3 gap-2.5 text-center">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <Camera className="mx-auto mb-1.5 h-5 w-5 text-[var(--accent-text)]" />
-            <p className="text-xs font-bold text-[var(--text-primary)]">
-              1. افتح الكاميرا
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              بث مباشر حتى 4 لاعبين
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <Zap className="mx-auto mb-1.5 h-5 w-5 text-[var(--accent-text)]" />
-            <p className="text-xs font-bold text-[var(--text-primary)]">
-              2. اركض وجيبه
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              أكثر من 50 تحدي سريع
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-            <Trophy className="mx-auto mb-1.5 h-5 w-5 text-[var(--accent-text)]" />
-            <p className="text-xs font-bold text-[var(--text-primary)]">
-              3. اضغط جِبْتها!
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              لقطة فورية ومراجعة VAR
-            </p>
-          </div>
-        </section>
-
         <footer className="flex items-center justify-center gap-1.5 text-xs text-[var(--text-muted)]">
           <Users className="h-3.5 w-3.5" />
-          <span>مُصمم للهواتف والكمبيوتر • شارك رابط الغرفة وابدأ فوراً</span>
+          <span>مُصمم للهواتف والآيباد والكمبيوتر • بدّل بين الألعاب بنفس البث</span>
         </footer>
       </div>
     </main>
