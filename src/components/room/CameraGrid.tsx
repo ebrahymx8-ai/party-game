@@ -51,7 +51,7 @@ export function CameraGrid({
   const emptySlotsCount = Math.max(0, MAX_PLAYERS - orderedPlayers.length);
 
   return (
-    <div className="grid flex-1 grid-cols-2 grid-rows-2 gap-2 sm:gap-3">
+    <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-1.5 overflow-hidden sm:gap-2.5">
       {orderedPlayers.map((player) => {
         const isLocal = player.id === myId;
         return (
@@ -78,15 +78,15 @@ export function CameraGrid({
           key={`empty-slot-${idx}`}
           type="button"
           onClick={onCopyInvite}
-          className="group flex h-full min-h-[155px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--tile-border)] bg-[var(--tile-empty-bg)] p-3 text-center transition hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface)] sm:min-h-[210px]"
+          className="group flex h-full min-h-0 w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border-2 border-dashed border-[var(--tile-border)] bg-[var(--tile-empty-bg)] p-2 text-center transition hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface)] sm:gap-2 sm:p-3"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-muted)] transition group-hover:bg-[var(--accent-soft-bg)] group-hover:text-[var(--accent-text)]">
-            <UserPlus className="h-5 w-5" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-muted)] transition group-hover:bg-[var(--accent-soft-bg)] group-hover:text-[var(--accent-text)] sm:h-10 sm:w-10">
+            <UserPlus className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
           <p className="text-xs font-bold text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">
             مقعد متاح
           </p>
-          <span className="text-[11px] text-[var(--text-muted)] group-hover:text-[var(--accent-text)]">
+          <span className="hidden text-[11px] text-[var(--text-muted)] group-hover:text-[var(--accent-text)] sm:inline">
             اضغط لنسخ رابط الدعوة
           </span>
         </button>

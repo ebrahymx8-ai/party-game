@@ -572,9 +572,9 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const isActiveRound = room.phase === "active";
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-2.5 p-2.5 sm:gap-3 sm:p-4">
+    <div className="mx-auto flex h-[100dvh] w-full max-w-5xl flex-col gap-1.5 overflow-hidden px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-2.5 sm:px-4">
       {/* Top Bar */}
-      <header className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 backdrop-blur-md">
+      <header className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 backdrop-blur-md sm:px-3 sm:py-2">
         <div className="flex items-center gap-2">
           <BrandLogo size="sm" />
           <button
@@ -630,7 +630,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
 
       {/* Media Error Banner */}
       {mediaError && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/12 px-3.5 py-2.5 text-xs font-semibold text-rose-500">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/12 px-3 py-2 text-xs font-semibold text-rose-500">
           <span>{mediaError}</span>
           <button
             type="button"
@@ -645,17 +645,17 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
 
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-solid)] px-4 py-2 text-xs font-extrabold text-[var(--accent-text)] shadow-2xl sm:text-sm">
+        <div className="fixed left-1/2 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] z-50 -translate-x-1/2 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-solid)] px-4 py-2 text-xs font-extrabold text-[var(--accent-text)] shadow-2xl sm:text-sm">
           {toastMessage}
         </div>
       )}
 
-      {/* Active Round Prompt Banner */}
+      {/* Active Round Prompt Banner — Pinned with shrink-0 so it never clips on iPad Portrait/Landscape */}
       {isActiveRound && room.currentPrompt && (
-        <section className="animate-pop-in relative overflow-hidden rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--bg-surface)] px-4 py-3 text-center shadow-theme-glow backdrop-blur-md sm:py-4">
+        <section className="animate-pop-in relative shrink-0 overflow-hidden rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--bg-surface)] px-3 py-2 text-center shadow-theme-glow backdrop-blur-md sm:px-4 sm:py-2.5 lg:py-3">
           <div className="pointer-events-none absolute inset-0 bg-[var(--accent-soft-bg)]" />
           <div className="relative">
-            <div className="mb-1 flex items-center justify-center gap-2">
+            <div className="mb-0.5 flex items-center justify-center gap-2 sm:mb-1">
               <span className="bg-theme-gradient rounded-full px-2.5 py-0.5 text-[11px] font-black text-[var(--accent-fg)]">
                 {PROMPT_CATEGORY_LABELS[room.currentPrompt.category]}
               </span>
@@ -670,7 +670,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
                 </button>
               )}
             </div>
-            <h2 className="text-xl font-black leading-snug text-[var(--text-primary)] sm:text-3xl">
+            <h2 className="text-lg font-black leading-snug text-[var(--text-primary)] sm:text-2xl lg:text-3xl">
               <span className="ml-2">{room.currentPrompt.emoji}</span>
               {room.currentPrompt.text}
             </h2>
@@ -697,17 +697,17 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         onCopyInvite={() => void handleCopyInvite()}
       />
 
-      {/* Bottom Action Area */}
-      <div className="space-y-2.5">
+      {/* Bottom Action Area — Pinned with shrink-0 so submit button & media controls always remain visible */}
+      <div className="shrink-0 space-y-1.5 sm:space-y-2">
         {/* Giant "جِبْتها! وصلت!" Button — ONLY during active round */}
         {isActiveRound && (
           <button
             type="button"
             disabled={isClaiming}
             onClick={() => void handleClaim()}
-            className="bg-theme-gradient animate-pulse-glow flex w-full items-center justify-center gap-3 rounded-3xl py-5 text-2xl font-black text-[var(--accent-fg)] shadow-2xl transition active:scale-[0.97] disabled:opacity-65 sm:py-6 sm:text-3xl"
+            className="bg-theme-gradient animate-pulse-glow flex w-full shrink-0 items-center justify-center gap-2.5 rounded-2xl py-3.5 text-xl font-black text-[var(--accent-fg)] shadow-2xl transition active:scale-[0.97] disabled:opacity-65 sm:gap-3 sm:rounded-3xl sm:py-4 sm:text-2xl lg:py-5 lg:text-3xl"
           >
-            <Hand className="h-8 w-8 stroke-[2.75]" />
+            <Hand className="h-6 w-6 stroke-[2.75] sm:h-7 sm:w-7 lg:h-8 lg:w-8" />
             <span>{isClaiming ? "جاري التقاط اللقطة..." : "جِبْتها! وصلت! 🎯"}</span>
           </button>
         )}
@@ -728,11 +728,11 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         )}
 
         {/* Compact Camera & Mic Controls Dock */}
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 backdrop-blur-md">
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 backdrop-blur-md sm:gap-2 sm:px-3 sm:py-2">
           <button
             type="button"
             onClick={toggleMic}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition sm:px-3.5 sm:py-2 ${
               isMicMuted
                 ? "bg-rose-500/18 text-rose-500 hover:bg-rose-500/25"
                 : "bg-[var(--bg-control)] text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)]"
@@ -754,7 +754,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           <button
             type="button"
             onClick={toggleCamera}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition sm:px-3.5 sm:py-2 ${
               isCameraOff
                 ? "bg-rose-500/18 text-rose-500 hover:bg-rose-500/25"
                 : "bg-[var(--bg-control)] text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)]"
@@ -777,7 +777,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
             type="button"
             disabled={isSwitchingCamera}
             onClick={() => void handleSwitchCamera()}
-            className="flex items-center gap-1.5 rounded-xl bg-[var(--bg-control)] px-3.5 py-2 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)] disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-xl bg-[var(--bg-control)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)] disabled:opacity-50 sm:px-3.5 sm:py-2"
           >
             <SwitchCamera className="h-4 w-4 text-[var(--accent-text)]" />
             <span>

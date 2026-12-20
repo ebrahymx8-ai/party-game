@@ -256,9 +256,9 @@ export function ReviewModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-3 backdrop-blur-xs sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xs sm:px-5">
       <div
-        className={`animate-pop-in max-h-[94dvh] w-full overflow-y-auto rounded-3xl border-2 border-[var(--accent-border)] bg-[var(--bg-surface-solid)] shadow-2xl shadow-black/50 transition-all ${
+        className={`animate-pop-in max-h-[92dvh] w-full overflow-y-auto rounded-3xl border-2 border-[var(--accent-border)] bg-[var(--bg-surface-solid)] shadow-2xl shadow-black/50 transition-all ${
           isVarOpen ? "max-w-2xl" : "max-w-lg"
         }`}
       >

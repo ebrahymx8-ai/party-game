@@ -91,19 +91,19 @@ export function VideoTile({
 
   return (
     <div
-      className={`relative flex h-full min-h-[155px] w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-[var(--tile-bg)] transition-all sm:min-h-[210px] ${
+      className={`relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-[var(--tile-bg)] transition-all ${
         isClaimant
           ? "border-[var(--accent-mid)] ring-4 ring-[var(--accent-glow)]"
           : "border-[var(--tile-border)]"
       }`}
     >
-      {/* Always-live Video Element (never frozen during snapshot review) */}
+      {/* Always-live Video Element positioned absolutely so intrinsic video size never stretches the 2x2 grid */}
       <video
         ref={videoRef}
         autoPlay
         playsInline
         muted={isLocal}
-        className={`h-full w-full object-cover transition-opacity duration-200 ${
+        className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
           shouldMirror ? "-scale-x-100" : ""
         } ${hasLiveVideo ? "opacity-100" : "opacity-0"}`}
       />
@@ -128,9 +128,9 @@ export function VideoTile({
 
       {/* Placeholder when video is off or connecting */}
       {!hasLiveVideo && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[var(--tile-bg)] p-3 text-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[var(--tile-bg)] p-2 text-center sm:gap-2 sm:p-3">
           <div
-            className="flex h-12 w-12 items-center justify-center rounded-full text-xl font-black text-slate-950 shadow-lg sm:h-14 sm:w-14"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-black text-slate-950 shadow-lg sm:h-12 sm:w-12 sm:text-xl"
             style={{ backgroundColor: player.avatarColor }}
           >
             {player.name.slice(0, 1)}
