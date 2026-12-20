@@ -1,9 +1,4 @@
-import type {
-  UnoCard,
-  UnoCardValue,
-  UnoColor,
-  UnoRules,
-} from "@/types/game";
+import type { UnoCard, UnoCardValue, UnoColor } from "@/types/game";
 
 export const UNO_COLORS: readonly UnoColor[] = [
   "red",
@@ -26,15 +21,12 @@ export const UNO_COLOR_HEX: Record<UnoColor, string> = {
   yellow: "#eab308",
 };
 
-const WEAPON_VALUES: ReadonlySet<UnoCardValue> = new Set([
-  "draw4",
-  "draw2",
-  "skip",
-  "reverse",
-]);
-
-export function isUnoWeaponCard(card: UnoCard): boolean {
-  return WEAPON_VALUES.has(card.value);
+/**
+ * Draw-Only Stacking: ONLY +2 (draw2) and +4 (draw4) can be stacked on pendingDraw > 0.
+ * Skip (Stop) and Reverse NEVER stack on a pending draw penalty.
+ */
+export function isUnoDrawCard(card: UnoCard): boolean {
+  return card.value === "draw2" || card.value === "draw4";
 }
 
 export function isWildCard(card: UnoCard): boolean {
@@ -85,7 +77,10 @@ export function advanceTurnIndex(
   playerCount: number
 ): number {
   if (playerCount <= 1) return 0;
-  return (((currentIndex + steps * direction) % playerCount) + playerCount) % playerCount;
+  return (
+    (((currentIndex + steps * direction) % playerCount) + playerCount) %
+    playerCount
+  );
 }
 
 export function canPlayUnoCard(params: {
@@ -93,10 +88,9 @@ export function canPlayUnoCard(params: {
   discardTop: UnoCard | null;
   activeColor: UnoColor;
   pendingDraw: number;
-  rules: UnoRules;
   drawnPlayableCardId: string | null;
 }): boolean {
-  const { card, discardTop, activeColor, pendingDraw, rules, drawnPlayableCardId } =
+  const { card, discardTop, activeColor, pendingDraw, drawnPlayableCardId } =
     params;
 
   if (!discardTop) return true;
@@ -106,17 +100,10 @@ export function canPlayUnoCard(params: {
     return card.id === drawnPlayableCardId;
   }
 
-  // Under active draw penalty (pendingDraw > 0)
+  // Strict Draw-Only Stacking: when pendingDraw > 0, ONLY +2 or +4 may be stacked!
+  // Skip (Stop) and Reverse are strictly disallowed on pendingDraw > 0.
   if (pendingDraw > 0) {
-    if (rules.openWeaponStacking) {
-      // Open Weapon Stacking: ANY weapon card (+4, +2, Skip, Reverse) regardless of color!
-      return isUnoWeaponCard(card);
-    }
-    // Strict fallback when openWeaponStacking is disabled: only same draw type (+2 on +2, +4 on +4)
-    return (
-      (card.value === "draw2" && discardTop.value === "draw2") ||
-      (card.value === "draw4" && discardTop.value === "draw4")
-    );
+    return isUnoDrawCard(card);
   }
 
   // Normal play (pendingDraw === 0)
@@ -128,7 +115,7 @@ export function canPlayUnoCard(params: {
 
 /**
  * Draws `count` cards from drawPile, automatically reshuffling buriedDiscard
- * (or generating a fresh supplemental deck if all 108 cards are in players' hands).
+ * (or generating a fresh supplemental deck if all cards are in players' hands).
  */
 export function drawFromDeck(
   drawPile: UnoCard[],

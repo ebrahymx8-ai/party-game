@@ -47,9 +47,9 @@ export const GAME_CATALOG: GameCatalogItem[] = [
   {
     id: "uno",
     name: "أونو - UNO",
-    shortTag: "تكديس الأسلحة",
+    shortTag: "جلسة طاولة",
     description:
-      "أونو الكلاسيكية مع التكديس المفتوح على كل الأسلحة (+4، +2، Stop، عكس) وأوراق خاصة لكل لاعب!",
+      "جلسة طاولة دائرية بكاميرات اللاعبين مع تكديس السحب (+2 و +4) وأوراق خاصة بهوية جِيبها!",
     emoji: "🃏",
     enabled: true,
     badgeText: "مفعّلة",

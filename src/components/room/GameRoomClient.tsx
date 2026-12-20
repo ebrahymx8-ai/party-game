@@ -94,11 +94,8 @@ import {
   MeenAktharBottom,
 } from "@/components/room/MeenAktharControls";
 import { ReviewModal } from "@/components/room/ReviewModal";
-import {
-  UnoRoundResultOverlay,
-  UnoTableAndHand,
-  UnoTopBar,
-} from "@/components/room/UnoControls";
+import { UnoRoundResultOverlay } from "@/components/room/UnoControls";
+import { UnoTabletop } from "@/components/room/UnoTabletop";
 import type {
   GameId,
   RoomGameState,
@@ -935,35 +932,59 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           />
         )}
 
-      {isUnoPlaying && (
-        <UnoTopBar state={gameState.uno} players={room.players} myId={myId} />
+      {/* Main Play Area: Tabletop Session for UNO Playing OR Persistent 2x2 Camera Grid */}
+      {isUnoPlaying ? (
+        <UnoTabletop
+          state={gameState.uno}
+          players={room.players}
+          myId={myId}
+          myHand={myUnoHand}
+          isHostViewer={isHost}
+          localStream={localStream}
+          remoteStreams={remoteStreams}
+          connectionStates={connectionStates}
+          isCameraOff={isCameraOff}
+          facingMode={facingMode}
+          onLocalVideoRef={handleLocalVideoRef}
+          onKickPlayer={handleKickPlayer}
+          onReconnectPeer={reconnectPeer}
+          onCopyInvite={stableCopyInvite}
+          onPlayCard={(cardId: string, chosenColor?: UnoColor) =>
+            playUnoCard({ roomCode, playerId: myId, cardId, chosenColor })
+          }
+          onDrawCards={() => drawUnoCards({ roomCode, playerId: myId })}
+          onPassAfterDraw={() =>
+            passUnoTurnAfterDraw({ roomCode, playerId: myId })
+          }
+          onCallUno={() => callUno({ roomCode, playerId: myId })}
+          onCatchUno={() => catchUnoForgotten({ roomCode, catcherId: myId })}
+        />
+      ) : (
+        <CameraGrid
+          players={playersList}
+          myId={myId}
+          isHostViewer={isHost}
+          localStream={localStream}
+          remoteStreams={remoteStreams}
+          connectionStates={connectionStates}
+          isCameraOff={isCameraOff}
+          facingMode={facingMode}
+          claimantId={
+            activeGame === "jibha" ? gameState.jibha.claim?.playerId ?? null : null
+          }
+          flashedPlayerId={flashState.playerId}
+          flashNonce={flashState.nonce}
+          voteSelectable={isTileVoteSelectable}
+          votedTargetId={myVotedTargetId}
+          disallowSelfVote={activeGame === "bara"}
+          voteBadges={voteBadges}
+          onSelectVote={handleSelectTileVote}
+          onLocalVideoRef={handleLocalVideoRef}
+          onKickPlayer={handleKickPlayer}
+          onReconnectPeer={reconnectPeer}
+          onCopyInvite={stableCopyInvite}
+        />
       )}
-
-      {/* Persistent 2x2 Camera Grid (flex-1 min-h-0, React.memo isolated!) */}
-      <CameraGrid
-        players={playersList}
-        myId={myId}
-        isHostViewer={isHost}
-        localStream={localStream}
-        remoteStreams={remoteStreams}
-        connectionStates={connectionStates}
-        isCameraOff={isCameraOff}
-        facingMode={facingMode}
-        claimantId={
-          activeGame === "jibha" ? gameState.jibha.claim?.playerId ?? null : null
-        }
-        flashedPlayerId={flashState.playerId}
-        flashNonce={flashState.nonce}
-        voteSelectable={isTileVoteSelectable}
-        votedTargetId={myVotedTargetId}
-        disallowSelfVote={activeGame === "bara"}
-        voteBadges={voteBadges}
-        onSelectVote={handleSelectTileVote}
-        onLocalVideoRef={handleLocalVideoRef}
-        onKickPlayer={handleKickPlayer}
-        onReconnectPeer={reconnectPeer}
-        onCopyInvite={stableCopyInvite}
-      />
 
       {/* Bottom Action Area — Pinned with shrink-0 */}
       <div className="shrink-0 space-y-1.5 sm:space-y-2">
@@ -1017,25 +1038,6 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
               }
             />
           )}
-
-        {/* UNO Center Table + Private Hand Strip */}
-        {isUnoPlaying && (
-          <UnoTableAndHand
-            state={gameState.uno}
-            myHand={myUnoHand}
-            myId={myId}
-            players={room.players}
-            onPlayCard={(cardId: string, chosenColor?: UnoColor) =>
-              playUnoCard({ roomCode, playerId: myId, cardId, chosenColor })
-            }
-            onDrawCards={() => drawUnoCards({ roomCode, playerId: myId })}
-            onPassAfterDraw={() =>
-              passUnoTurnAfterDraw({ roomCode, playerId: myId })
-            }
-            onCallUno={() => callUno({ roomCode, playerId: myId })}
-            onCatchUno={() => catchUnoForgotten({ roomCode, catcherId: myId })}
-          />
-        )}
 
         {/* Unified Lobby Controls */}
         {isInLobby && (

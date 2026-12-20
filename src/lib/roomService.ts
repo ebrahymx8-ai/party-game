@@ -1779,7 +1779,6 @@ export async function playUnoCard(params: {
       discardTop: uno.discardTop,
       activeColor: uno.activeColor,
       pendingDraw: uno.pendingDraw,
-      rules: uno.rules,
       drawnPlayableCardId: uno.drawnPlayableCardId,
     });
     if (!legal) return;
@@ -1875,56 +1874,80 @@ export async function playUnoCard(params: {
     const colorAr = UNO_COLOR_LABELS[nextColor];
 
     if (uno.pendingDraw > 0) {
-      // Open Weapon Stacking / Countering active penalty
+      // Strict Draw-Only Stacking: ONLY draw2 (+2) and draw4 (+4) stack on pendingDraw
       if (card.value === "draw4") {
         nextPendingDraw = uno.pendingDraw + 4;
-        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
-        actionText = `🔥 ${playerName} كدّس +4 (${colorAr})! العقاب الآن +${nextPendingDraw}`;
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
+        actionText = `🔥 ${playerName} كدّس +4 (${colorAr})! السحب الآن +${nextPendingDraw}`;
       } else if (card.value === "draw2") {
         nextPendingDraw = uno.pendingDraw + 2;
-        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
-        actionText = `🔥 ${playerName} كدّس +2 (${colorAr})! العقاب الآن +${nextPendingDraw}`;
-      } else if (card.value === "skip") {
-        // Saves self and passes the SAME pendingDraw past the skipped player
-        nextTurnIndex =
-          n === 2
-            ? advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n)
-            : advanceTurnIndex(uno.currentTurnIndex, 2, nextDirection, n);
-        actionText = `⛔ ${playerName} أنقذ نفسه بـ Stop ومرّر +${nextPendingDraw}!`;
-      } else if (card.value === "reverse") {
-        // Saves self, reverses direction, and sends the SAME pendingDraw back to previous player
-        nextDirection = uno.direction === 1 ? -1 : 1;
-        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
-        actionText = `🔄 ${playerName} عكس الاتجاه وردّ +${nextPendingDraw}!`;
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
+        actionText = `🔥 ${playerName} كدّس +2 (${colorAr})! السحب الآن +${nextPendingDraw}`;
       }
     } else {
       // Normal play (pendingDraw === 0)
       if (card.value === "draw4") {
         nextPendingDraw = 4;
-        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
         actionText = `⚡ ${playerName} رمى +4 واختار ${colorAr}!`;
       } else if (card.value === "draw2") {
         nextPendingDraw = 2;
-        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
         actionText = `⚡ ${playerName} رمى +2 (${colorAr})!`;
       } else if (card.value === "wild") {
-        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
         actionText = `🎨 ${playerName} غيّر اللون إلى ${colorAr}!`;
       } else if (card.value === "skip") {
-        nextTurnIndex =
-          n === 2
-            ? uno.currentTurnIndex
-            : advanceTurnIndex(uno.currentTurnIndex, 2, nextDirection, n);
-        actionText = `⛔ ${playerName} أوقف الدور التالي (${colorAr})!`;
+        // Skips the next player immediately
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          2,
+          nextDirection,
+          n
+        );
+        actionText = `⛔ ${playerName} تخطّى اللاعب التالي (${colorAr})!`;
       } else if (card.value === "reverse") {
+        // Reverses direction immediately and returns turn to the previous player
         nextDirection = uno.direction === 1 ? -1 : 1;
-        nextTurnIndex =
-          n === 2
-            ? uno.currentTurnIndex
-            : advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
-        actionText = `🔄 ${playerName} عكس اتجاه اللعب!`;
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
+        actionText = `🔄 ${playerName} عكس الاتجاه وعاد الدور للسابق!`;
       } else {
-        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        nextTurnIndex = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
         actionText = `🃏 ${playerName} لعب ${card.value} (${colorAr})`;
       }
     }
@@ -2051,7 +2074,6 @@ export async function drawUnoCards(params: {
         discardTop: uno.discardTop,
         activeColor: uno.activeColor,
         pendingDraw: 0,
-        rules: uno.rules,
         drawnPlayableCardId: null,
       });
 

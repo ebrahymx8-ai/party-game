@@ -55,13 +55,6 @@ export function LobbyControls({
     void onUpdateSettings({ ...settings, onRejectBehavior });
   };
 
-  const openWeaponStacking = settings.unoOpenWeaponStacking ?? true;
-
-  const handleUnoStackingChange = (enabled: boolean) => {
-    if (!isHost) return;
-    void onUpdateSettings({ ...settings, unoOpenWeaponStacking: enabled });
-  };
-
   return (
     <section className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-2.5 sm:p-3">
       <div className="flex flex-col gap-2 sm:gap-2.5">
@@ -126,29 +119,8 @@ export function LobbyControls({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-1.5">
               {activeGame === "uno" ? (
-                <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
-                  <button
-                    type="button"
-                    onClick={() => handleUnoStackingChange(true)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-extrabold transition ${
-                      openWeaponStacking
-                        ? "bg-theme-gradient text-[var(--accent-fg)]"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    تكديس مفتوح: مفعّل 🔥
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUnoStackingChange(false)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                      !openWeaponStacking
-                        ? "bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    تكديس تقليدي
-                  </button>
+                <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-3 py-1.5 text-xs font-extrabold text-[var(--accent-text)]">
+                  🃏 7 أوراق • تكديس السحب (+2 و +4 فقط) • جلسة طاولة
                 </div>
               ) : (
                 <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
@@ -216,9 +188,7 @@ export function LobbyControls({
             </span>
             <span className="text-[var(--text-muted)]">
               {activeGame === "uno"
-                ? openWeaponStacking
-                  ? "التكديس المفتوح: مفعّل 🔥"
-                  : "تكديس تقليدي"
+                ? "7 أوراق • تكديس +2 و +4 فقط"
                 : `${settings.totalRounds} جولات`}
             </span>
           </div>
