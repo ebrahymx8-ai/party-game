@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cairo } from "next/font/google";
+import { Cairo, Tajawal } from "next/font/google";
 import { GAME_NAME } from "@/lib/constants";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -11,26 +11,33 @@ const cairo = Cairo({
   display: "swap",
 });
 
+const tajawal = Tajawal({
+  subsets: ["arabic", "latin"],
+  weight: ["700", "800", "900"],
+  variable: "--font-tajawal",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   applicationName: GAME_NAME,
   title: {
-    default: `${GAME_NAME} | لعبة السرعة الجماعية بالكاميرا`,
+    default: `${GAME_NAME} | تحدي السرعة بالكاميرا`,
     template: `%s | ${GAME_NAME}`,
   },
-  description: `${GAME_NAME} — لعبة ويب جماعية سريعة عبر الكاميرا حتى 4 لاعبين: اسمع الأمر، اركض جيب المطلوب، واضغط وصلت قبل الكل!`,
+  description: `${GAME_NAME} — لعبة ويب جماعية سريعة عبر الكاميرا حتى 4 لاعبين: اسمع الأمر، اركض جيب المطلوب، واضغط جِبْتها قبل الكل!`,
   openGraph: {
-    title: `${GAME_NAME} | لعبة السرعة الجماعية بالكاميرا`,
+    title: `${GAME_NAME} | تحدي السرعة بالكاميرا`,
     description:
-      "غرفة أونلاين بالكاميرا حتى 4 لاعبين: أول واحد يجيب المطلوب ويضغط وصلت يفوز بالنقطة!",
+      "غرفة أونلاين بالكاميرا حتى 4 لاعبين: أول واحد يجيب المطلوب ويضغط جِبْتها يفوز بالنقطة!",
     locale: "ar_SA",
     type: "website",
     siteName: GAME_NAME,
   },
   twitter: {
     card: "summary",
-    title: `${GAME_NAME} | لعبة السرعة الجماعية بالكاميرا`,
+    title: `${GAME_NAME} | تحدي السرعة بالكاميرا`,
     description:
-      "اركض جيب المطلوب واضغط وصلت قبل أصدقائك عبر الكاميرا المباشرة!",
+      "اركض جيب المطلوب واضغط جِبْتها قبل أصدقائك عبر الكاميرا المباشرة!",
   },
 };
 
@@ -39,8 +46,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0b1120" },
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+    { media: "(prefers-color-scheme: dark)", color: "#110c21" },
+    { media: "(prefers-color-scheme: light)", color: "#faf8ff" },
   ],
 };
 
@@ -56,7 +63,7 @@ export default function RootLayout({
       data-theme="default"
       data-mode="dark"
       suppressHydrationWarning
-      className={cairo.variable}
+      className={`${cairo.variable} ${tajawal.variable}`}
     >
       <head>
         <script
@@ -65,9 +72,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-dvh font-sans antialiased">
-        {children}
-      </body>
+      <body className="min-h-dvh font-sans antialiased">{children}</body>
     </html>
   );
 }

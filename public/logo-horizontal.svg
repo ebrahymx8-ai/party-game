@@ -1,37 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 64" fill="none" direction="rtl">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 76" fill="none" direction="rtl">
   <defs>
-    <linearGradient id="h-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#111827" />
-      <stop offset="100%" stop-color="#090d1a" />
-    </linearGradient>
-    <linearGradient id="h-accent" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fef08a" />
-      <stop offset="48%" stop-color="#facc15" />
+    <linearGradient id="jeebha-h-grad" x1="16" y1="8" x2="244" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="50%" stop-color="#facc15" />
       <stop offset="100%" stop-color="#f97316" />
     </linearGradient>
   </defs>
 
-  <!-- Right-side Icon Mark (RTL First) -->
-  <g transform="translate(156, 0)">
-    <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#h-bg)" stroke="#1e293b" stroke-width="2" />
-    <path d="M32 14V20M32 44V50M14 32H20M44 32H50" stroke="#facc15" stroke-opacity="0.22" stroke-width="1.6" stroke-linecap="round" />
-    <path d="M13.5 23.5V17.5C13.5 15.29 15.29 13.5 17.5 13.5H23.5" stroke="url(#h-accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M40.5 13.5H46.5C48.71 13.5 50.5 15.29 50.5 17.5V23.5" stroke="url(#h-accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M50.5 40.5V46.5C50.5 48.71 48.71 50.5 46.5 50.5H40.5" stroke="url(#h-accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M23.5 50.5H17.5C15.29 50.5 13.5 48.71 13.5 46.5V40.5" stroke="url(#h-accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M35.5 17.5L22.5 34H31.2L28.5 46.5L41.5 30H32.8L35.5 17.5Z" fill="url(#h-accent)" />
+  <!-- Open Transparent Viewfinder + Lightning Icon (Right side for RTL) -->
+  <g transform="translate(194, 8)">
+    <path d="M6 18V11C6 8.24 8.24 6 11 6H18" stroke="url(#jeebha-h-grad)" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M38 6H45C47.76 6 50 8.24 50 11V18" stroke="url(#jeebha-h-grad)" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M50 38V45C50 47.76 47.76 50 45 50H38" stroke="url(#jeebha-h-grad)" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M18 50H11C8.24 50 6 47.76 6 45V38" stroke="url(#jeebha-h-grad)" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M31.5 13L18.5 29.5H27L24 43L37 26.5H28.5L31.5 13Z" fill="url(#jeebha-h-grad)" />
   </g>
 
-  <!-- Arabic Wordmark -->
+  <!-- Clean Geometric Arabic Wordmark with Proper Unclipped Dots -->
   <text
-    x="142"
-    y="42"
+    x="180"
+    y="45"
     text-anchor="end"
-    fill="url(#h-accent)"
-    font-family="Cairo, 'Segoe UI', Tahoma, sans-serif"
-    font-size="34"
+    fill="url(#jeebha-h-grad)"
+    font-family="Tajawal, Cairo, 'Segoe UI', Tahoma, sans-serif"
+    font-size="40"
     font-weight="900"
   >
     جِيبها
+  </text>
+
+  <!-- Harmonious Subtitle -->
+  <text
+    x="180"
+    y="67"
+    text-anchor="end"
+    fill="#94a3b8"
+    font-family="Cairo, Tajawal, 'Segoe UI', Tahoma, sans-serif"
+    font-size="13"
+    font-weight="700"
+  >
+    تحدي السرعة بالكاميرا
   </text>
 </svg>

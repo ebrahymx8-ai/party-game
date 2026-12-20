@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  Columns2,
   Move,
   Radio,
   RotateCcw,
@@ -23,6 +24,8 @@ interface ReviewModalProps {
   players: Record<string, Player>;
   myId: string;
   isHost: boolean;
+  claimantLiveStream: MediaStream | null;
+  isClaimantLocalFront?: boolean;
   onVote: (decision: VoteDecision, forceByHost?: boolean) => Promise<void>;
   onRequestVar: () => Promise<void>;
 }
@@ -35,22 +38,38 @@ export function ReviewModal({
   players,
   myId,
   isHost,
+  claimantLiveStream,
+  isClaimantLocalFront = false,
   onVote,
   onRequestVar,
 }: ReviewModalProps) {
   const [isVoting, setIsVoting] = useState(false);
   const [isVarOpen, setIsVarOpen] = useState(false);
+  const [compareWithLive, setCompareWithLive] = useState(false);
   const [zoom, setZoom] = useState<number>(1.75);
   const [enhanceLight, setEnhanceLight] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
 
+  const liveCompareVideoRef = useRef<HTMLVideoElement | null>(null);
   const dragOriginRef = useRef<{
     pointerX: number;
     pointerY: number;
     panX: number;
     panY: number;
   } | null>(null);
+
+  useEffect(() => {
+    const el = liveCompareVideoRef.current;
+    if (!el) return;
+    if (isVarOpen && compareWithLive && claimantLiveStream) {
+      if (el.srcObject !== claimantLiveStream) {
+        el.srcObject = claimantLiveStream;
+      }
+    } else {
+      el.srcObject = null;
+    }
+  }, [isVarOpen, compareWithLive, claimantLiveStream]);
 
   const eligibleVoters = Object.values(players).filter(
     (p) => p.id !== claim.playerId
@@ -373,6 +392,19 @@ export function ReviewModal({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setCompareWithLive((prev) => !prev)}
+                    title="مقارنة اللقطة الثابتة مع البث المباشر"
+                    className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                      compareWithLive
+                        ? "bg-emerald-500/20 text-emerald-500 ring-1 ring-emerald-500/50"
+                        : "bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <Columns2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">مقارنة مباشر</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setEnhanceLight((prev) => !prev)}
                     title="تحسين الإضاءة والتباين"
                     className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
@@ -395,54 +427,93 @@ export function ReviewModal({
                 </div>
               </div>
 
-              {/* Zoomable & Pannable VAR Stage */}
+              {/* Zoomable & Pannable VAR Stage (Single or Side-by-Side Live Compare) */}
               <div
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                className={`relative flex h-[44dvh] min-h-[240px] w-full select-none items-center justify-center overflow-hidden rounded-2xl border-2 border-[var(--accent-mid)] bg-slate-950 ${
-                  zoom > 1
-                    ? isDragging
-                      ? "cursor-grabbing touch-none"
-                      : "cursor-grab touch-none"
-                    : ""
-                }`}
+                className={
+                  compareWithLive
+                    ? "grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+                    : "block"
+                }
               >
-                {/* VAR Crosshair + Viewfinder HUD */}
-                <div className="pointer-events-none absolute inset-3 z-10">
-                  <span className="absolute right-0 top-0 h-5 w-5 rounded-tr border-r-[3px] border-t-[3px] border-[var(--accent-mid)]" />
-                  <span className="absolute left-0 top-0 h-5 w-5 rounded-tl border-l-[3px] border-t-[3px] border-[var(--accent-mid)]" />
-                  <span className="absolute bottom-0 right-0 h-5 w-5 rounded-br border-b-[3px] border-r-[3px] border-[var(--accent-mid)]" />
-                  <span className="absolute bottom-0 left-0 h-5 w-5 rounded-bl border-b-[3px] border-l-[3px] border-[var(--accent-mid)]" />
+                <div
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  className={`relative flex w-full select-none items-center justify-center overflow-hidden rounded-2xl border-2 border-[var(--accent-mid)] bg-slate-950 ${
+                    compareWithLive
+                      ? "h-[32dvh] min-h-[200px] sm:h-[40dvh]"
+                      : "h-[44dvh] min-h-[240px]"
+                  } ${
+                    zoom > 1
+                      ? isDragging
+                        ? "cursor-grabbing touch-none"
+                        : "cursor-grab touch-none"
+                      : ""
+                  }`}
+                >
+                  {/* VAR Crosshair + Viewfinder HUD */}
+                  <div className="pointer-events-none absolute inset-3 z-10">
+                    <span className="absolute right-0 top-0 h-5 w-5 rounded-tr border-r-[3px] border-t-[3px] border-[var(--accent-mid)]" />
+                    <span className="absolute left-0 top-0 h-5 w-5 rounded-tl border-l-[3px] border-t-[3px] border-[var(--accent-mid)]" />
+                    <span className="absolute bottom-0 right-0 h-5 w-5 rounded-br border-b-[3px] border-r-[3px] border-[var(--accent-mid)]" />
+                    <span className="absolute bottom-0 left-0 h-5 w-5 rounded-bl border-b-[3px] border-l-[3px] border-[var(--accent-mid)]" />
+                  </div>
+
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={claim.snapshotDataUrl}
+                    alt={`مراجعة VAR للقطة ${claim.playerName}`}
+                    draggable={false}
+                    style={{
+                      transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                      filter: enhanceLight
+                        ? "brightness(1.26) contrast(1.14)"
+                        : "none",
+                    }}
+                    className="max-h-full max-w-full object-contain transition-transform duration-100 will-change-transform"
+                  />
+
+                  <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
+                    <Move className="h-3.5 w-3.5 text-amber-300" />
+                    <span>
+                      {compareWithLive
+                        ? "اللقطة الثابتة"
+                        : zoom > 1
+                        ? "اسحب الصورة للتنقل والتدقيق"
+                        : "اختر مستوى تكبير للتدقيق"}
+                    </span>
+                  </div>
+
+                  <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-lg bg-slate-950/80 px-2 py-0.5 font-mono text-[11px] font-black text-amber-300">
+                    {zoom.toFixed(2).replace(/\.00$/, "")}×
+                  </div>
                 </div>
 
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={claim.snapshotDataUrl}
-                  alt={`مراجعة VAR للقطة ${claim.playerName}`}
-                  draggable={false}
-                  style={{
-                    transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-                    filter: enhanceLight
-                      ? "brightness(1.26) contrast(1.14)"
-                      : "none",
-                  }}
-                  className="max-h-full max-w-full object-contain transition-transform duration-100 will-change-transform"
-                />
+                {compareWithLive && (
+                  <div className="relative flex h-[32dvh] min-h-[200px] w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-emerald-500/60 bg-slate-950 sm:h-[40dvh]">
+                    {claimantLiveStream ? (
+                      <video
+                        ref={liveCompareVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className={`h-full w-full object-cover ${
+                          isClaimantLocalFront ? "-scale-x-100" : ""
+                        }`}
+                      />
+                    ) : (
+                      <p className="px-4 text-center text-xs font-bold text-slate-400">
+                        البث المباشر للاعب غير متاح حالياً
+                      </p>
+                    )}
 
-                <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
-                  <Move className="h-3.5 w-3.5 text-amber-300" />
-                  <span>
-                    {zoom > 1
-                      ? "اسحب الصورة للتنقل والتدقيق"
-                      : "اختر مستوى تكبير للتدقيق"}
-                  </span>
-                </div>
-
-                <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-lg bg-slate-950/80 px-2 py-0.5 font-mono text-[11px] font-black text-amber-300">
-                  {zoom.toFixed(2).replace(/\.00$/, "")}×
-                </div>
+                    <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] font-bold text-emerald-400 backdrop-blur-sm">
+                      <Radio className="h-3.5 w-3.5 animate-pulse" />
+                      <span>كاميرا {claim.playerName} مباشر الآن</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {renderVoteSection()}

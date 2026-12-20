@@ -59,13 +59,18 @@ export function ThemeSwitcher({
 
   if (variant === "compact") {
     return (
-      <div className={`relative flex items-center gap-1.5 ${className}`} ref={popoverRef}>
+      <div
+        className={`relative flex items-center gap-1.5 ${className}`}
+        ref={popoverRef}
+      >
         {/* Quick Dark / Light Toggle */}
         <button
           type="button"
           onClick={toggleMode}
           title={mode === "dark" ? "تبديل للوضع الفاتح" : "تبديل للوضع الداكن"}
-          aria-label={mode === "dark" ? "تبديل للوضع الفاتح" : "تبديل للوضع الداكن"}
+          aria-label={
+            mode === "dark" ? "تبديل للوضع الفاتح" : "تبديل للوضع الداكن"
+          }
           className="flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-control)] p-2 text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)]"
         >
           {mode === "dark" ? (
@@ -83,18 +88,13 @@ export function ThemeSwitcher({
           aria-expanded={menuOpen}
           className="flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-2 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)]"
         >
-          <span
-            className="h-3 w-3 rounded-full ring-1 ring-black/20"
-            style={{
-              backgroundImage: `linear-gradient(135deg, ${activeThemeOption.swatchFrom}, ${activeThemeOption.swatchTo})`,
-            }}
-          />
+          <span className="text-xs leading-none">{activeThemeOption.emoji}</span>
           <Palette className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           <span className="hidden sm:inline">{activeThemeOption.label}</span>
         </button>
 
         {menuOpen && (
-          <div className="animate-pop-in absolute left-0 top-12 z-50 w-52 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] p-3 shadow-2xl">
+          <div className="animate-pop-in absolute left-0 top-12 z-50 w-56 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-solid)] p-3 shadow-2xl">
             <p className="mb-2 text-[11px] font-bold text-[var(--text-muted)]">
               اختر ثيم اللعبة
             </p>
@@ -116,12 +116,7 @@ export function ThemeSwitcher({
                     }`}
                   >
                     <span className="flex items-center gap-2">
-                      <span
-                        className="h-3.5 w-3.5 rounded-full"
-                        style={{
-                          backgroundImage: `linear-gradient(135deg, ${opt.swatchFrom}, ${opt.swatchTo})`,
-                        }}
-                      />
+                      <span>{opt.emoji}</span>
                       <span>{opt.label}</span>
                     </span>
                     {isSelected && <Check className="h-3.5 w-3.5" />}
@@ -134,18 +129,6 @@ export function ThemeSwitcher({
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => applyMode("dark")}
-                  className={`flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-bold transition ${
-                    mode === "dark"
-                      ? "bg-theme-gradient text-[var(--accent-fg)]"
-                      : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-                  }`}
-                >
-                  <Moon className="h-3.5 w-3.5" />
-                  <span>داكن</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => applyMode("light")}
                   className={`flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-bold transition ${
                     mode === "light"
@@ -153,8 +136,20 @@ export function ThemeSwitcher({
                       : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                   }`}
                 >
-                  <Sun className="h-3.5 w-3.5" />
+                  <span>☀️</span>
                   <span>فاتح</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyMode("dark")}
+                  className={`flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-bold transition ${
+                    mode === "dark"
+                      ? "bg-theme-gradient text-[var(--accent-fg)]"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <span>🌙</span>
+                  <span>داكن</span>
                 </button>
               </div>
             </div>
@@ -168,12 +163,8 @@ export function ThemeSwitcher({
     <div
       className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 backdrop-blur-md ${className}`}
     >
-      {/* 3 Theme Buttons */}
+      {/* 3 Theme Toggle Pills: جِيبها 🟠 | أولاد 🔵 | بنات 🟣 */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="ml-1 flex items-center gap-1 text-xs font-bold text-[var(--text-muted)]">
-          <Palette className="h-3.5 w-3.5" />
-          <span>الثيم:</span>
-        </span>
         {THEME_OPTIONS.map((opt) => {
           const isSelected = theme === opt.id;
           return (
@@ -187,32 +178,15 @@ export function ThemeSwitcher({
                   : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              <span
-                className="h-3 w-3 rounded-full"
-                style={{
-                  backgroundImage: `linear-gradient(135deg, ${opt.swatchFrom}, ${opt.swatchTo})`,
-                }}
-              />
               <span>{opt.label}</span>
+              <span className="text-xs leading-none">{opt.emoji}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Dark / Light Switch */}
+      {/* Light / Dark Mode Switch: فاتح ☀️ | داكن 🌙 */}
       <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
-        <button
-          type="button"
-          onClick={() => applyMode("dark")}
-          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-            mode === "dark"
-              ? "bg-theme-gradient text-[var(--accent-fg)] shadow-sm"
-              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          <Moon className="h-3.5 w-3.5" />
-          <span>داكن</span>
-        </button>
         <button
           type="button"
           onClick={() => applyMode("light")}
@@ -222,8 +196,20 @@ export function ThemeSwitcher({
               : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           }`}
         >
-          <Sun className="h-3.5 w-3.5" />
           <span>فاتح</span>
+          <span className="text-xs leading-none">☀️</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => applyMode("dark")}
+          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+            mode === "dark"
+              ? "bg-theme-gradient text-[var(--accent-fg)] shadow-sm"
+              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          <span>داكن</span>
+          <span className="text-xs leading-none">🌙</span>
         </button>
       </div>
     </div>

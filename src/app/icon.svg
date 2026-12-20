@@ -1,40 +1,53 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#111827" />
-      <stop offset="100%" stop-color="#090d1a" />
-    </linearGradient>
-    <linearGradient id="frame" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+    <linearGradient id="jeebha-icon-grad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#fde047" />
-      <stop offset="55%" stop-color="#facc15" />
+      <stop offset="50%" stop-color="#facc15" />
       <stop offset="100%" stop-color="#f97316" />
     </linearGradient>
-    <linearGradient id="bolt" x1="24" y1="18" x2="40" y2="46" gradientUnits="userSpaceOnUse">
+    <linearGradient id="jeebha-bolt-grad" x1="22" y1="14" x2="42" y2="50" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#fef08a" />
       <stop offset="45%" stop-color="#facc15" />
-      <stop offset="100%" stop-color="#f97316" />
+      <stop offset="100%" stop-color="#ea580c" />
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="42%">
-      <stop offset="0%" stop-color="#facc15" stop-opacity="0.28" />
-      <stop offset="100%" stop-color="#facc15" stop-opacity="0" />
-    </radialGradient>
   </defs>
 
-  <!-- Charcoal / Deep Navy Base -->
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="#1e293b" stroke-width="2" />
+  <!-- Open Transparent Viewfinder Focus Frame (no dark square box) -->
+  <path
+    d="M8 22V14C8 10.686 10.686 8 14 8H22"
+    stroke="url(#jeebha-icon-grad)"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M42 8H50C53.314 8 56 10.686 56 14V22"
+    stroke="url(#jeebha-icon-grad)"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M56 42V50C56 53.314 53.314 56 50 56H42"
+    stroke="url(#jeebha-icon-grad)"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M22 56H14C10.686 56 8 53.314 8 50V42"
+    stroke="url(#jeebha-icon-grad)"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 
-  <!-- Subtle Radial Glow -->
-  <circle cx="32" cy="32" r="22" fill="url(#glow)" />
-
-  <!-- Subtle 2x2 Camera Grid Crosshair Reference -->
-  <path d="M32 14V20M32 44V50M14 32H20M44 32H50" stroke="#facc15" stroke-opacity="0.22" stroke-width="1.6" stroke-linecap="round" />
-
-  <!-- Camera Viewfinder Focus Frame -->
-  <path d="M13.5 23.5V17.5C13.5 15.29 15.29 13.5 17.5 13.5H23.5" stroke="url(#frame)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M40.5 13.5H46.5C48.71 13.5 50.5 15.29 50.5 17.5V23.5" stroke="url(#frame)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M50.5 40.5V46.5C50.5 48.71 48.71 50.5 46.5 50.5H40.5" stroke="url(#frame)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M23.5 50.5H17.5C15.29 50.5 13.5 48.71 13.5 46.5V40.5" stroke="url(#frame)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-
-  <!-- Central Electric Speed Bolt -->
-  <path d="M35.5 17.5L22.5 34H31.2L28.5 46.5L41.5 30H32.8L35.5 17.5Z" fill="url(#bolt)" />
+  <!-- Electric Speed Bolt Centered inside Viewfinder -->
+  <path
+    d="M36.5 14.5L20.5 34.5H31L27.5 49.5L43.5 29.5H33L36.5 14.5Z"
+    fill="url(#jeebha-bolt-grad)"
+    stroke="#1e1136"
+    stroke-width="1.6"
+    stroke-linejoin="round"
+  />
 </svg>

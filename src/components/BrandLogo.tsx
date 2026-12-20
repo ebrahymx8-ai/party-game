@@ -5,12 +5,14 @@ interface BrandMarkProps {
   className?: string;
 }
 
+/**
+ * Clean, open/transparent geometric Viewfinder + Electric Speed Bolt mark.
+ * No separate dark square background — blends seamlessly across all 6 theme/mode combos.
+ */
 export function BrandMark({ className = "h-10 w-10" }: BrandMarkProps) {
   const uid = useId();
-  const bgId = `jeebha-bg-${uid}`;
   const frameId = `jeebha-frame-${uid}`;
   const boltId = `jeebha-bolt-${uid}`;
-  const glowId = `jeebha-glow-${uid}`;
 
   return (
     <svg
@@ -22,109 +24,75 @@ export function BrandMark({ className = "h-10 w-10" }: BrandMarkProps) {
     >
       <defs>
         <linearGradient
-          id={bgId}
-          x1="6"
-          y1="4"
-          x2="58"
-          y2="60"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" style={{ stopColor: "var(--logo-bg-from)" }} />
-          <stop offset="100%" style={{ stopColor: "var(--logo-bg-to)" }} />
-        </linearGradient>
-        <linearGradient
           id={frameId}
-          x1="12"
-          y1="12"
-          x2="52"
-          y2="52"
+          x1="8"
+          y1="8"
+          x2="56"
+          y2="56"
           gradientUnits="userSpaceOnUse"
         >
           <stop offset="0%" style={{ stopColor: "var(--accent-from)" }} />
-          <stop offset="55%" style={{ stopColor: "var(--accent-mid)" }} />
+          <stop offset="52%" style={{ stopColor: "var(--accent-mid)" }} />
           <stop offset="100%" style={{ stopColor: "var(--accent-to)" }} />
         </linearGradient>
         <linearGradient
           id={boltId}
-          x1="24"
-          y1="18"
-          x2="40"
-          y2="46"
+          x1="20"
+          y1="14"
+          x2="44"
+          y2="50"
           gradientUnits="userSpaceOnUse"
         >
           <stop offset="0%" style={{ stopColor: "var(--accent-from)" }} />
-          <stop offset="50%" style={{ stopColor: "var(--accent-mid)" }} />
+          <stop offset="48%" style={{ stopColor: "var(--accent-mid)" }} />
           <stop offset="100%" style={{ stopColor: "var(--accent-to)" }} />
         </linearGradient>
-        <radialGradient id={glowId} cx="50%" cy="50%" r="42%">
-          <stop
-            offset="0%"
-            style={{ stopColor: "var(--accent-mid)", stopOpacity: 0.3 }}
-          />
-          <stop
-            offset="100%"
-            style={{ stopColor: "var(--accent-mid)", stopOpacity: 0 }}
-          />
-        </radialGradient>
       </defs>
 
-      {/* Charcoal / Deep Navy Base */}
-      <rect
-        x="2"
-        y="2"
-        width="60"
-        height="60"
-        rx="16"
-        fill={`url(#${bgId})`}
-        style={{ stroke: "var(--logo-stroke)" }}
+      {/* Subtle Lens Focus Ring Echo */}
+      <circle
+        cx="32"
+        cy="32"
+        r="19"
+        stroke={`url(#${frameId})`}
+        strokeOpacity="0.18"
         strokeWidth="2"
+        strokeDasharray="6 6"
       />
 
-      {/* Subtle Radial Glow */}
-      <circle cx="32" cy="32" r="22" fill={`url(#${glowId})`} />
-
-      {/* Subtle 2x2 Camera Grid Reference */}
+      {/* Sleek Open Camera Viewfinder Corners */}
       <path
-        d="M32 14V20M32 44V50M14 32H20M44 32H50"
-        style={{ stroke: "var(--accent-mid)" }}
-        strokeOpacity="0.26"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-
-      {/* Camera Viewfinder Focus Brackets */}
-      <path
-        d="M13.5 23.5V17.5C13.5 15.29 15.29 13.5 17.5 13.5H23.5"
+        d="M9 22.5V14.5C9 11.462 11.462 9 14.5 9H22.5"
         stroke={`url(#${frameId})`}
-        strokeWidth="4"
+        strokeWidth="5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M40.5 13.5H46.5C48.71 13.5 50.5 15.29 50.5 17.5V23.5"
+        d="M41.5 9H49.5C52.538 9 55 11.462 55 14.5V22.5"
         stroke={`url(#${frameId})`}
-        strokeWidth="4"
+        strokeWidth="5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M50.5 40.5V46.5C50.5 48.71 48.71 50.5 46.5 50.5H40.5"
+        d="M55 41.5V49.5C55 52.538 52.538 55 49.5 55H41.5"
         stroke={`url(#${frameId})`}
-        strokeWidth="4"
+        strokeWidth="5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M23.5 50.5H17.5C15.29 50.5 13.5 48.71 13.5 46.5V40.5"
+        d="M22.5 55H14.5C11.462 55 9 52.538 9 49.5V41.5"
         stroke={`url(#${frameId})`}
-        strokeWidth="4"
+        strokeWidth="5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
       {/* Central Electric Speed Bolt */}
       <path
-        d="M35.5 17.5L22.5 34H31.2L28.5 46.5L41.5 30H32.8L35.5 17.5Z"
+        d="M36.5 15L21 34.5H31.2L27.5 49L43 29.5H32.8L36.5 15Z"
         fill={`url(#${boltId})`}
       />
     </svg>
@@ -141,24 +109,29 @@ interface BrandLogoProps {
 const SIZE_STYLES = {
   sm: {
     gap: "gap-2",
-    mark: "h-8 w-8 sm:h-9 sm:w-9",
-    title: "text-lg sm:text-xl",
-    tagline: "text-[10px]",
+    mark: "h-7 w-7 sm:h-8 sm:w-8",
+    wordmark: "text-2xl sm:text-[26px]",
+    tagline: "text-[11px]",
   },
   md: {
     gap: "gap-2.5",
-    mark: "h-11 w-11",
-    title: "text-2xl sm:text-3xl",
-    tagline: "text-xs",
+    mark: "h-10 w-10",
+    wordmark: "text-3xl sm:text-4xl",
+    tagline: "text-xs sm:text-sm",
   },
   lg: {
-    gap: "gap-3.5",
-    mark: "h-14 w-14 sm:h-16 sm:w-16",
-    title: "text-4xl sm:text-5xl",
-    tagline: "text-xs sm:text-sm",
+    gap: "gap-3",
+    mark: "h-12 w-12 sm:h-14 sm:w-14",
+    wordmark: "text-4xl sm:text-5xl",
+    tagline: "text-sm sm:text-base",
   },
 } as const;
 
+/**
+ * Unified RTL horizontal brand lockup:
+ * Open viewfinder-bolt icon + geometric Arabic Black wordmark (generous line-height
+ * so dots for ج / ي / ب and diacritics render cleanly without any clipping).
+ */
 export function BrandLogo({
   size = "sm",
   showTagline = false,
@@ -173,25 +146,25 @@ export function BrandLogo({
       className={`inline-flex items-center ${styles.gap} ${className}`}
     >
       <BrandMark
-        className={`${styles.mark} shrink-0 drop-shadow-[0_4px_14px_var(--accent-glow)]`}
+        className={`${styles.mark} shrink-0 drop-shadow-[0_3px_10px_var(--accent-glow)]`}
       />
-      <div className="flex flex-col text-right leading-none">
+      <div className="flex flex-col text-right">
         {asHeading ? (
           <h1
-            className={`${styles.title} text-theme-gradient font-black tracking-tight`}
+            className={`${styles.wordmark} font-display text-theme-gradient py-0.5 font-black leading-[1.35] tracking-normal`}
           >
             {GAME_NAME}
           </h1>
         ) : (
           <span
-            className={`${styles.title} text-theme-gradient font-black tracking-tight`}
+            className={`${styles.wordmark} font-display text-theme-gradient py-0.5 font-black leading-[1.35] tracking-normal`}
           >
             {GAME_NAME}
           </span>
         )}
         {showTagline && (
           <span
-            className={`${styles.tagline} mt-1 font-bold text-[var(--text-muted)]`}
+            className={`${styles.tagline} -mt-0.5 font-bold text-[var(--text-secondary)]`}
           >
             تحدي السرعة بالكاميرا
           </span>

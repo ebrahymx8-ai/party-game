@@ -17,59 +17,51 @@ export default function AppleIcon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg, #111827 0%, #090d1a 100%)",
+          background:
+            "linear-gradient(145deg, #1f1238 0%, #110c21 55%, #0b1020 100%)",
           borderRadius: "40px",
         }}
       >
         <svg
-          width="148"
-          height="148"
+          width="136"
+          height="136"
           viewBox="0 0 64 64"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          {/* Subtle 2x2 Camera Grid Ticks */}
+          {/* Sleek Viewfinder Corners */}
           <path
-            d="M32 14V20M32 44V50M14 32H20M44 32H50"
-            stroke="#facc15"
-            strokeOpacity="0.28"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-
-          {/* Camera Viewfinder Focus Frame */}
-          <path
-            d="M12.5 23.5V17C12.5 14.51 14.51 12.5 17 12.5H23.5"
-            stroke="#facc15"
-            strokeWidth="4.4"
+            d="M8 22V14C8 10.686 10.686 8 14 8H22"
+            stroke="#fde047"
+            strokeWidth="5.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           <path
-            d="M40.5 12.5H47C49.49 12.5 51.5 14.51 51.5 17V23.5"
+            d="M42 8H50C53.314 8 56 10.686 56 14V22"
             stroke="#facc15"
-            strokeWidth="4.4"
+            strokeWidth="5.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           <path
-            d="M51.5 40.5V47C51.5 49.49 49.49 51.5 47 51.5H40.5"
+            d="M56 42V50C56 53.314 53.314 56 50 56H42"
             stroke="#f97316"
-            strokeWidth="4.4"
+            strokeWidth="5.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           <path
-            d="M23.5 51.5H17C14.51 51.5 12.5 49.49 12.5 47V40.5"
-            stroke="#f97316"
-            strokeWidth="4.4"
+            d="M22 56H14C10.686 56 8 53.314 8 50V42"
+            stroke="#fb923c"
+            strokeWidth="5.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
 
-          {/* Central Electric Speed Bolt */}
+          {/* Central Electric Bolt */}
           <path
-            d="M35.5 17.5L22.5 34H31.2L28.5 46.5L41.5 30H32.8L35.5 17.5Z"
+            d="M36.5 14.5L20.5 34.5H31L27.5 49.5L43.5 29.5H33L36.5 14.5Z"
             fill="#facc15"
           />
         </svg>

@@ -10,25 +10,29 @@ export const DEFAULT_MODE: ThemeMode = "dark";
 export const THEME_OPTIONS: ReadonlyArray<{
   id: ThemeName;
   label: string;
+  emoji: string;
   swatchFrom: string;
   swatchTo: string;
 }> = [
   {
     id: "default",
     label: "جِيبها",
+    emoji: "🟠",
     swatchFrom: "#facc15",
     swatchTo: "#f97316",
   },
   {
     id: "boys",
     label: "أولاد",
+    emoji: "🔵",
     swatchFrom: "#38bdf8",
     swatchTo: "#2563eb",
   },
   {
     id: "girls",
     label: "بنات",
-    swatchFrom: "#f472b6",
+    emoji: "🟣",
+    swatchFrom: "#ff5ec4",
     swatchTo: "#a855f7",
   },
 ];

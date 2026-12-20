@@ -809,6 +809,14 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           players={room.players}
           myId={myId}
           isHost={isHost}
+          claimantLiveStream={
+            room.claim.playerId === myId
+              ? localStream
+              : remoteStreams[room.claim.playerId] ?? null
+          }
+          isClaimantLocalFront={
+            room.claim.playerId === myId && facingMode === "user"
+          }
           onVote={handleVote}
           onRequestVar={handleRequestVar}
         />
