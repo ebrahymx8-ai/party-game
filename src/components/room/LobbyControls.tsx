@@ -55,6 +55,13 @@ export function LobbyControls({
     void onUpdateSettings({ ...settings, onRejectBehavior });
   };
 
+  const openWeaponStacking = settings.unoOpenWeaponStacking ?? true;
+
+  const handleUnoStackingChange = (enabled: boolean) => {
+    if (!isHost) return;
+    void onUpdateSettings({ ...settings, unoOpenWeaponStacking: enabled });
+  };
+
   return (
     <section className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-2.5 sm:p-3">
       <div className="flex flex-col gap-2 sm:gap-2.5">
@@ -118,22 +125,49 @@ export function LobbyControls({
         {isHost ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-1.5">
-              <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
-                {ROUND_OPTIONS.map((count) => (
+              {activeGame === "uno" ? (
+                <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
                   <button
-                    key={count}
                     type="button"
-                    onClick={() => handleRoundsChange(count)}
+                    onClick={() => handleUnoStackingChange(true)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-extrabold transition ${
-                      settings.totalRounds === count
+                      openWeaponStacking
                         ? "bg-theme-gradient text-[var(--accent-fg)]"
                         : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    {count} جولات
+                    تكديس مفتوح: مفعّل 🔥
                   </button>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => handleUnoStackingChange(false)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                      !openWeaponStacking
+                        ? "bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    تكديس تقليدي
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
+                  {ROUND_OPTIONS.map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => handleRoundsChange(count)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-extrabold transition ${
+                        settings.totalRounds === count
+                          ? "bg-theme-gradient text-[var(--accent-fg)]"
+                          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {count} جولات
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {activeGame === "jibha" && (
                 <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
@@ -181,7 +215,11 @@ export function LobbyControls({
               بانتظار المضيف لبدء {gameMeta.name}...
             </span>
             <span className="text-[var(--text-muted)]">
-              {settings.totalRounds} جولات
+              {activeGame === "uno"
+                ? openWeaponStacking
+                  ? "التكديس المفتوح: مفعّل 🔥"
+                  : "تكديس تقليدي"
+                : `${settings.totalRounds} جولات`}
             </span>
           </div>
         )}

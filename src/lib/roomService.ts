@@ -16,6 +16,14 @@ import {
 import { pickRandomUnusedPrompt } from "@/lib/prompts";
 import { pickRandomMeenAktharQuestion } from "@/lib/meenAktharData";
 import { pickRandomBaraTopic } from "@/lib/baraData";
+import {
+  advanceTurnIndex,
+  canPlayUnoCard,
+  createShuffledUnoDeck,
+  drawFromDeck,
+  isWildCard,
+  UNO_COLOR_LABELS,
+} from "@/lib/unoEngine";
 import type {
   BaraState,
   GameId,
@@ -26,6 +34,11 @@ import type {
   RoomGameState,
   RoomMeta,
   RoomSettings,
+  UnoCard,
+  UnoColor,
+  UnoDeckDoc,
+  UnoHandDoc,
+  UnoState,
   VoteDecision,
 } from "@/types/game";
 
@@ -52,6 +65,26 @@ function getGameStateRef(roomCode: string) {
     "rooms",
     normalizeRoomCode(roomCode),
     "state",
+    "current"
+  );
+}
+
+function getUnoHandRef(roomCode: string, playerId: string) {
+  return doc(
+    getFirebaseDb(),
+    "rooms",
+    normalizeRoomCode(roomCode),
+    "unoHands",
+    playerId
+  );
+}
+
+function getUnoDeckRef(roomCode: string) {
+  return doc(
+    getFirebaseDb(),
+    "rooms",
+    normalizeRoomCode(roomCode),
+    "unoDeck",
     "current"
   );
 }
@@ -96,12 +129,38 @@ export function createInitialBaraState(): BaraState {
   };
 }
 
-export function createInitialGameState(activeGame: GameId = "jibha"): RoomGameState {
+export function createInitialUnoState(openWeaponStacking = true): UnoState {
+  return {
+    phase: "lobby",
+    roundNumber: 0,
+    playerOrder: [],
+    currentTurnIndex: 0,
+    direction: 1,
+    activeColor: "red",
+    discardTop: null,
+    drawPileCount: 0,
+    handCounts: {},
+    pendingDraw: 0,
+    rules: { openWeaponStacking },
+    drawnPlayableCardId: null,
+    unoVulnerablePlayerId: null,
+    unoSafePlayerIds: [],
+    lastActionText: null,
+    winnerId: null,
+    winnerName: null,
+  };
+}
+
+export function createInitialGameState(
+  activeGame: GameId = "jibha",
+  openWeaponStacking = true
+): RoomGameState {
   return {
     activeGame,
     jibha: createInitialJibhaState(),
     meenAkthar: createInitialMeenAktharState(),
     bara: createInitialBaraState(),
+    uno: createInitialUnoState(openWeaponStacking),
     updatedAt: Date.now(),
   };
 }
@@ -134,6 +193,7 @@ export async function createRoom(params: {
   activeGame?: GameId;
   totalRounds?: number;
   onRejectBehavior?: RejectBehavior;
+  unoOpenWeaponStacking?: boolean;
 }): Promise<string> {
   const db = getFirebaseDb();
   const trimmedName = params.playerName.trim();
@@ -142,6 +202,7 @@ export async function createRoom(params: {
   }
 
   const activeGame: GameId = params.activeGame ?? "jibha";
+  const openWeaponStacking = params.unoOpenWeaponStacking ?? true;
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
@@ -169,6 +230,7 @@ export async function createRoom(params: {
         settings: {
           totalRounds: params.totalRounds ?? DEFAULT_ROUNDS,
           onRejectBehavior: params.onRejectBehavior ?? "resume",
+          unoOpenWeaponStacking: openWeaponStacking,
         },
         players: {
           [params.playerId]: hostPlayer,
@@ -179,7 +241,7 @@ export async function createRoom(params: {
       };
 
       tx.set(roomRef, newRoom);
-      tx.set(stateRef, createInitialGameState(activeGame));
+      tx.set(stateRef, createInitialGameState(activeGame, openWeaponStacking));
       return true;
     });
 
@@ -323,8 +385,33 @@ export function subscribeToGameState(
         jibha: raw.jibha ?? createInitialJibhaState(),
         meenAkthar: raw.meenAkthar ?? createInitialMeenAktharState(),
         bara: raw.bara ?? createInitialBaraState(),
+        uno: raw.uno ?? createInitialUnoState(true),
         updatedAt: raw.updatedAt ?? Date.now(),
       });
+    },
+    (err) => onError(err)
+  );
+}
+
+/**
+ * Independent subscription ONLY to the current player's private UNO hand (`rooms/{code}/unoHands/{playerId}`).
+ */
+export function subscribeToUnoHand(
+  roomCode: string,
+  playerId: string,
+  onData: (cards: UnoCard[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const handRef = getUnoHandRef(roomCode, playerId);
+  return onSnapshot(
+    handRef,
+    (snap) => {
+      if (!snap.exists()) {
+        onData([]);
+        return;
+      }
+      const data = snap.data() as Partial<UnoHandDoc>;
+      onData(Array.isArray(data.cards) ? data.cards : []);
     },
     (err) => onError(err)
   );
@@ -396,6 +483,24 @@ export async function leaveRoom(params: {
           });
         }
       }
+      if (state.uno?.phase === "playing" && state.uno.playerOrder.includes(params.playerId)) {
+        const nextOrder = state.uno.playerOrder.filter((id) => id !== params.playerId);
+        const nextTurnIndex =
+          nextOrder.length > 0 ? state.uno.currentTurnIndex % nextOrder.length : 0;
+        const nextHandCounts = { ...state.uno.handCounts };
+        delete nextHandCounts[params.playerId];
+        tx.update(stateRef, {
+          "uno.playerOrder": nextOrder,
+          "uno.currentTurnIndex": nextTurnIndex,
+          "uno.handCounts": nextHandCounts,
+          "uno.drawnPlayableCardId": null,
+          "uno.unoVulnerablePlayerId":
+            state.uno.unoVulnerablePlayerId === params.playerId
+              ? null
+              : state.uno.unoVulnerablePlayerId,
+          updatedAt: now,
+        });
+      }
     }
   });
 }
@@ -453,6 +558,24 @@ export async function kickPlayer(params: {
             updatedAt: now,
           });
         }
+      }
+      if (state.uno?.phase === "playing" && state.uno.playerOrder.includes(params.targetPlayerId)) {
+        const nextOrder = state.uno.playerOrder.filter((id) => id !== params.targetPlayerId);
+        const nextTurnIndex =
+          nextOrder.length > 0 ? state.uno.currentTurnIndex % nextOrder.length : 0;
+        const nextHandCounts = { ...state.uno.handCounts };
+        delete nextHandCounts[params.targetPlayerId];
+        tx.update(stateRef, {
+          "uno.playerOrder": nextOrder,
+          "uno.currentTurnIndex": nextTurnIndex,
+          "uno.handCounts": nextHandCounts,
+          "uno.drawnPlayableCardId": null,
+          "uno.unoVulnerablePlayerId":
+            state.uno.unoVulnerablePlayerId === params.targetPlayerId
+              ? null
+              : state.uno.unoVulnerablePlayerId,
+          updatedAt: now,
+        });
       }
     }
   });
@@ -520,6 +643,7 @@ export async function switchActiveGame(params: {
         ...createInitialBaraState(),
         usedTopicIds: prevState.bara?.usedTopicIds ?? [],
       },
+      uno: createInitialUnoState(room.settings.unoOpenWeaponStacking ?? true),
       updatedAt: now,
     } satisfies RoomGameState);
   });
@@ -567,6 +691,7 @@ export async function returnToLobby(params: {
         ...createInitialBaraState(),
         usedTopicIds: prevState.bara?.usedTopicIds ?? [],
       },
+      uno: createInitialUnoState(room.settings.unoOpenWeaponStacking ?? true),
       updatedAt: now,
     } satisfies RoomGameState);
   });
@@ -605,6 +730,70 @@ export async function startGame(params: {
       players: resetPlayerScores(room.players),
       updatedAt: now,
     });
+
+    if (room.activeGame === "uno") {
+      const playerOrder = Object.values(room.players)
+        .sort((a, b) => a.joinedAt - b.joinedAt)
+        .map((p) => p.id);
+      const deck = createShuffledUnoDeck();
+      const handCounts: Record<string, number> = {};
+
+      for (const pid of playerOrder) {
+        const hand = deck.splice(0, 7);
+        handCounts[pid] = hand.length;
+        tx.set(getUnoHandRef(params.roomCode, pid), {
+          cards: hand,
+          updatedAt: now,
+        } satisfies UnoHandDoc);
+      }
+
+      // Pick a clean non-wild number card as the opening discard
+      let openIdx = deck.findIndex(
+        (c) =>
+          c.color !== "wild" &&
+          c.value !== "skip" &&
+          c.value !== "reverse" &&
+          c.value !== "draw2"
+      );
+      if (openIdx === -1) openIdx = 0;
+      const [openingCard] = deck.splice(openIdx, 1);
+      const activeColor: UnoColor =
+        openingCard && openingCard.color !== "wild" ? openingCard.color : "red";
+
+      tx.set(getUnoDeckRef(params.roomCode), {
+        drawPile: deck,
+        buriedDiscard: [],
+        updatedAt: now,
+      } satisfies UnoDeckDoc);
+
+      tx.set(stateRef, {
+        ...prevState,
+        activeGame: "uno",
+        uno: {
+          phase: "playing",
+          roundNumber: 1,
+          playerOrder,
+          currentTurnIndex: 0,
+          direction: 1,
+          activeColor,
+          discardTop: openingCard ?? null,
+          drawPileCount: deck.length,
+          handCounts,
+          pendingDraw: 0,
+          rules: {
+            openWeaponStacking: room.settings.unoOpenWeaponStacking ?? true,
+          },
+          drawnPlayableCardId: null,
+          unoVulnerablePlayerId: null,
+          unoSafePlayerIds: [],
+          lastActionText: "🃏 بدأت جولة أونو! دور اللاعب الأول",
+          winnerId: null,
+          winnerName: null,
+        },
+        updatedAt: now,
+      });
+      return;
+    }
 
     if (room.activeGame === "meen_akthar") {
       const { question, nextUsedIds } = pickRandomMeenAktharQuestion(
@@ -1453,6 +1642,603 @@ export async function nextBaraRound(params: {
       "bara.votes": {},
       "bara.outsiderGuess": null,
       "bara.summary": null,
+      updatedAt: now,
+    });
+  });
+}
+
+// =========================================================================
+// Game 4: أونو - UNO (Private hands in rooms/{code}/unoHands/{playerId})
+// =========================================================================
+
+export async function startNextUnoRound(params: {
+  roomCode: string;
+  hostId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+    ]);
+    if (!roomSnap.exists() || !stateSnap.exists()) return;
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    if (room.hostId !== params.hostId) return;
+
+    const now = Date.now();
+    const playerOrder = Object.values(room.players)
+      .sort((a, b) => a.joinedAt - b.joinedAt)
+      .map((p) => p.id);
+    const deck = createShuffledUnoDeck();
+    const handCounts: Record<string, number> = {};
+
+    for (const pid of playerOrder) {
+      const hand = deck.splice(0, 7);
+      handCounts[pid] = hand.length;
+      tx.set(getUnoHandRef(params.roomCode, pid), {
+        cards: hand,
+        updatedAt: now,
+      } satisfies UnoHandDoc);
+    }
+
+    let openIdx = deck.findIndex(
+      (c) =>
+        c.color !== "wild" &&
+        c.value !== "skip" &&
+        c.value !== "reverse" &&
+        c.value !== "draw2"
+    );
+    if (openIdx === -1) openIdx = 0;
+    const [openingCard] = deck.splice(openIdx, 1);
+    const activeColor: UnoColor =
+      openingCard && openingCard.color !== "wild" ? openingCard.color : "red";
+
+    tx.set(getUnoDeckRef(params.roomCode), {
+      drawPile: deck,
+      buriedDiscard: [],
+      updatedAt: now,
+    } satisfies UnoDeckDoc);
+
+    const nextRoundNum = (state.uno?.roundNumber ?? 0) + 1;
+    tx.update(stateRef, {
+      uno: {
+        phase: "playing",
+        roundNumber: nextRoundNum,
+        playerOrder,
+        currentTurnIndex: nextRoundNum % Math.max(1, playerOrder.length),
+        direction: 1,
+        activeColor,
+        discardTop: openingCard ?? null,
+        drawPileCount: deck.length,
+        handCounts,
+        pendingDraw: 0,
+        rules: {
+          openWeaponStacking: room.settings.unoOpenWeaponStacking ?? true,
+        },
+        drawnPlayableCardId: null,
+        unoVulnerablePlayerId: null,
+        unoSafePlayerIds: [],
+        lastActionText: `🃏 بدأت الجولة ${nextRoundNum} من أونو!`,
+        winnerId: null,
+        winnerName: null,
+      } satisfies UnoState,
+      updatedAt: now,
+    });
+  });
+}
+
+export async function playUnoCard(params: {
+  roomCode: string;
+  playerId: string;
+  cardId: string;
+  chosenColor?: UnoColor;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+  const deckRef = getUnoDeckRef(params.roomCode);
+  const handRef = getUnoHandRef(params.roomCode, params.playerId);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap, deckSnap, handSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+      tx.get(deckRef),
+      tx.get(handRef),
+    ]);
+    if (
+      !roomSnap.exists() ||
+      !stateSnap.exists() ||
+      !deckSnap.exists() ||
+      !handSnap.exists()
+    ) {
+      return;
+    }
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    const uno = state.uno;
+    const deckDoc = deckSnap.data() as UnoDeckDoc;
+    const handDoc = handSnap.data() as UnoHandDoc;
+
+    if (uno.phase !== "playing") return;
+    const currentPlayerId = uno.playerOrder[uno.currentTurnIndex];
+    if (currentPlayerId !== params.playerId) return;
+
+    const cardIndex = handDoc.cards.findIndex((c) => c.id === params.cardId);
+    if (cardIndex === -1) return;
+    const card = handDoc.cards[cardIndex];
+
+    const legal = canPlayUnoCard({
+      card,
+      discardTop: uno.discardTop,
+      activeColor: uno.activeColor,
+      pendingDraw: uno.pendingDraw,
+      rules: uno.rules,
+      drawnPlayableCardId: uno.drawnPlayableCardId,
+    });
+    if (!legal) return;
+
+    const now = Date.now();
+    const playerName = room.players[params.playerId]?.name ?? "اللاعب";
+    const remainingCards = handDoc.cards.filter((c) => c.id !== card.id);
+    const nextHandCounts = {
+      ...uno.handCounts,
+      [params.playerId]: remainingCards.length,
+    };
+
+    const nextBuried = uno.discardTop
+      ? [...deckDoc.buriedDiscard, uno.discardTop]
+      : [...deckDoc.buriedDiscard];
+
+    tx.set(handRef, {
+      cards: remainingCards,
+      updatedAt: now,
+    } satisfies UnoHandDoc);
+
+    tx.set(deckRef, {
+      drawPile: deckDoc.drawPile,
+      buriedDiscard: nextBuried,
+      updatedAt: now,
+    } satisfies UnoDeckDoc);
+
+    // Determine new activeColor
+    const nextColor: UnoColor = isWildCard(card)
+      ? params.chosenColor ?? uno.activeColor
+      : card.color === "wild"
+      ? uno.activeColor
+      : card.color;
+
+    // Check round win (0 cards left!)
+    if (remainingCards.length === 0) {
+      const updatedPlayers = { ...room.players };
+      if (updatedPlayers[params.playerId]) {
+        updatedPlayers[params.playerId] = {
+          ...updatedPlayers[params.playerId],
+          score: updatedPlayers[params.playerId].score + 1,
+        };
+      }
+
+      tx.update(roomRef, {
+        players: updatedPlayers,
+        updatedAt: now,
+      });
+
+      tx.update(stateRef, {
+        uno: {
+          ...uno,
+          phase: "round_result",
+          activeColor: nextColor,
+          discardTop: card,
+          handCounts: nextHandCounts,
+          pendingDraw: 0,
+          drawnPlayableCardId: null,
+          unoVulnerablePlayerId: null,
+          unoSafePlayerIds: [],
+          lastActionText: `🏆 ${playerName} أنهى أوراقه وفاز بالجولة!`,
+          winnerId: params.playerId,
+          winnerName: playerName,
+        } satisfies UnoState,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    // UNO! safe / vulnerable tracking (window for previous player closes once a new play happens)
+    let nextUnoSafe = uno.unoSafePlayerIds.filter((id) => id !== params.playerId);
+    let nextVulnerable: string | null = null;
+
+    if (remainingCards.length === 1) {
+      if (uno.unoSafePlayerIds.includes(params.playerId)) {
+        nextUnoSafe = [...nextUnoSafe, params.playerId];
+      } else {
+        nextVulnerable = params.playerId;
+      }
+    }
+
+    const n = uno.playerOrder.length;
+    let nextDirection: 1 | -1 = uno.direction;
+    let nextPendingDraw = uno.pendingDraw;
+    let nextTurnIndex = advanceTurnIndex(
+      uno.currentTurnIndex,
+      1,
+      uno.direction,
+      n
+    );
+    let actionText = `${playerName} لعب ${card.value}`;
+
+    const colorAr = UNO_COLOR_LABELS[nextColor];
+
+    if (uno.pendingDraw > 0) {
+      // Open Weapon Stacking / Countering active penalty
+      if (card.value === "draw4") {
+        nextPendingDraw = uno.pendingDraw + 4;
+        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `🔥 ${playerName} كدّس +4 (${colorAr})! العقاب الآن +${nextPendingDraw}`;
+      } else if (card.value === "draw2") {
+        nextPendingDraw = uno.pendingDraw + 2;
+        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `🔥 ${playerName} كدّس +2 (${colorAr})! العقاب الآن +${nextPendingDraw}`;
+      } else if (card.value === "skip") {
+        // Saves self and passes the SAME pendingDraw past the skipped player
+        nextTurnIndex =
+          n === 2
+            ? advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n)
+            : advanceTurnIndex(uno.currentTurnIndex, 2, nextDirection, n);
+        actionText = `⛔ ${playerName} أنقذ نفسه بـ Stop ومرّر +${nextPendingDraw}!`;
+      } else if (card.value === "reverse") {
+        // Saves self, reverses direction, and sends the SAME pendingDraw back to previous player
+        nextDirection = uno.direction === 1 ? -1 : 1;
+        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `🔄 ${playerName} عكس الاتجاه وردّ +${nextPendingDraw}!`;
+      }
+    } else {
+      // Normal play (pendingDraw === 0)
+      if (card.value === "draw4") {
+        nextPendingDraw = 4;
+        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `⚡ ${playerName} رمى +4 واختار ${colorAr}!`;
+      } else if (card.value === "draw2") {
+        nextPendingDraw = 2;
+        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `⚡ ${playerName} رمى +2 (${colorAr})!`;
+      } else if (card.value === "wild") {
+        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `🎨 ${playerName} غيّر اللون إلى ${colorAr}!`;
+      } else if (card.value === "skip") {
+        nextTurnIndex =
+          n === 2
+            ? uno.currentTurnIndex
+            : advanceTurnIndex(uno.currentTurnIndex, 2, nextDirection, n);
+        actionText = `⛔ ${playerName} أوقف الدور التالي (${colorAr})!`;
+      } else if (card.value === "reverse") {
+        nextDirection = uno.direction === 1 ? -1 : 1;
+        nextTurnIndex =
+          n === 2
+            ? uno.currentTurnIndex
+            : advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `🔄 ${playerName} عكس اتجاه اللعب!`;
+      } else {
+        nextTurnIndex = advanceTurnIndex(uno.currentTurnIndex, 1, nextDirection, n);
+        actionText = `🃏 ${playerName} لعب ${card.value} (${colorAr})`;
+      }
+    }
+
+    tx.update(stateRef, {
+      uno: {
+        ...uno,
+        currentTurnIndex: nextTurnIndex,
+        direction: nextDirection,
+        activeColor: nextColor,
+        discardTop: card,
+        drawPileCount: deckDoc.drawPile.length,
+        handCounts: nextHandCounts,
+        pendingDraw: nextPendingDraw,
+        drawnPlayableCardId: null,
+        unoVulnerablePlayerId: nextVulnerable,
+        unoSafePlayerIds: nextUnoSafe,
+        lastActionText: actionText,
+      } satisfies UnoState,
+      updatedAt: now,
+    });
+  });
+}
+
+export async function drawUnoCards(params: {
+  roomCode: string;
+  playerId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+  const deckRef = getUnoDeckRef(params.roomCode);
+  const handRef = getUnoHandRef(params.roomCode, params.playerId);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap, deckSnap, handSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+      tx.get(deckRef),
+      tx.get(handRef),
+    ]);
+    if (
+      !roomSnap.exists() ||
+      !stateSnap.exists() ||
+      !deckSnap.exists() ||
+      !handSnap.exists()
+    ) {
+      return;
+    }
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    const uno = state.uno;
+    const deckDoc = deckSnap.data() as UnoDeckDoc;
+    const handDoc = handSnap.data() as UnoHandDoc;
+
+    if (uno.phase !== "playing") return;
+    if (uno.playerOrder[uno.currentTurnIndex] !== params.playerId) return;
+    if (uno.drawnPlayableCardId) return;
+
+    const now = Date.now();
+    const playerName = room.players[params.playerId]?.name ?? "اللاعب";
+    const drawCount = uno.pendingDraw > 0 ? uno.pendingDraw : 1;
+
+    const { drawn, nextDrawPile, nextBuriedDiscard } = drawFromDeck(
+      deckDoc.drawPile,
+      deckDoc.buriedDiscard,
+      drawCount
+    );
+
+    const nextCards = [...handDoc.cards, ...drawn];
+    const nextHandCounts = {
+      ...uno.handCounts,
+      [params.playerId]: nextCards.length,
+    };
+    const nextUnoSafe = uno.unoSafePlayerIds.filter(
+      (id) => id !== params.playerId
+    );
+
+    tx.set(handRef, {
+      cards: nextCards,
+      updatedAt: now,
+    } satisfies UnoHandDoc);
+
+    tx.set(deckRef, {
+      drawPile: nextDrawPile,
+      buriedDiscard: nextBuriedDiscard,
+      updatedAt: now,
+    } satisfies UnoDeckDoc);
+
+    const n = uno.playerOrder.length;
+
+    if (uno.pendingDraw > 0) {
+      // Drew all accumulated penalty cards and passed turn
+      const nextTurnIndex = advanceTurnIndex(
+        uno.currentTurnIndex,
+        1,
+        uno.direction,
+        n
+      );
+      tx.update(stateRef, {
+        uno: {
+          ...uno,
+          currentTurnIndex: nextTurnIndex,
+          drawPileCount: nextDrawPile.length,
+          handCounts: nextHandCounts,
+          pendingDraw: 0,
+          drawnPlayableCardId: null,
+          unoVulnerablePlayerId: null,
+          unoSafePlayerIds: nextUnoSafe,
+          lastActionText: `💥 ${playerName} سحب ${drawCount} أوراق وانتهى العقاب!`,
+        } satisfies UnoState,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    // Normal 1-card draw: check if drawn card is immediately playable
+    const drawnCard = drawn[0];
+    const isDrawnPlayable =
+      Boolean(drawnCard) &&
+      canPlayUnoCard({
+        card: drawnCard,
+        discardTop: uno.discardTop,
+        activeColor: uno.activeColor,
+        pendingDraw: 0,
+        rules: uno.rules,
+        drawnPlayableCardId: null,
+      });
+
+    if (isDrawnPlayable && drawnCard) {
+      tx.update(stateRef, {
+        uno: {
+          ...uno,
+          drawPileCount: nextDrawPile.length,
+          handCounts: nextHandCounts,
+          drawnPlayableCardId: drawnCard.id,
+          unoVulnerablePlayerId: null,
+          unoSafePlayerIds: nextUnoSafe,
+          lastActionText: `🃏 ${playerName} سحب ورقة صالحة — يقدر يلعبها أو يمرر!`,
+        } satisfies UnoState,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    const nextTurnIndex = advanceTurnIndex(
+      uno.currentTurnIndex,
+      1,
+      uno.direction,
+      n
+    );
+    tx.update(stateRef, {
+      uno: {
+        ...uno,
+        currentTurnIndex: nextTurnIndex,
+        drawPileCount: nextDrawPile.length,
+        handCounts: nextHandCounts,
+        drawnPlayableCardId: null,
+        unoVulnerablePlayerId: null,
+        unoSafePlayerIds: nextUnoSafe,
+        lastActionText: `🃏 ${playerName} سحب ورقة ومرّر الدور`,
+      } satisfies UnoState,
+      updatedAt: now,
+    });
+  });
+}
+
+export async function passUnoTurnAfterDraw(params: {
+  roomCode: string;
+  playerId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+    ]);
+    if (!roomSnap.exists() || !stateSnap.exists()) return;
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    const uno = state.uno;
+    if (uno.phase !== "playing") return;
+    if (uno.playerOrder[uno.currentTurnIndex] !== params.playerId) return;
+    if (!uno.drawnPlayableCardId) return;
+
+    const playerName = room.players[params.playerId]?.name ?? "اللاعب";
+    const nextTurnIndex = advanceTurnIndex(
+      uno.currentTurnIndex,
+      1,
+      uno.direction,
+      uno.playerOrder.length
+    );
+
+    tx.update(stateRef, {
+      "uno.currentTurnIndex": nextTurnIndex,
+      "uno.drawnPlayableCardId": null,
+      "uno.lastActionText": `⏭️ ${playerName} مرّر الدور`,
+      updatedAt: Date.now(),
+    });
+  });
+}
+
+export async function callUno(params: {
+  roomCode: string;
+  playerId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+    ]);
+    if (!roomSnap.exists() || !stateSnap.exists()) return;
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    const uno = state.uno;
+    if (uno.phase !== "playing") return;
+
+    const cardCount = uno.handCounts[params.playerId] ?? 99;
+    if (cardCount > 2) return;
+
+    const playerName = room.players[params.playerId]?.name ?? "اللاعب";
+    const nextSafe = Array.from(
+      new Set([...uno.unoSafePlayerIds, params.playerId])
+    );
+
+    tx.update(stateRef, {
+      "uno.unoSafePlayerIds": nextSafe,
+      "uno.unoVulnerablePlayerId":
+        uno.unoVulnerablePlayerId === params.playerId
+          ? null
+          : uno.unoVulnerablePlayerId,
+      "uno.lastActionText": `🔥 ${playerName} صرخ UNO!`,
+      updatedAt: Date.now(),
+    });
+  });
+}
+
+export async function catchUnoForgotten(params: {
+  roomCode: string;
+  catcherId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+  const deckRef = getUnoDeckRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap, deckSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+      tx.get(deckRef),
+    ]);
+    if (!roomSnap.exists() || !stateSnap.exists() || !deckSnap.exists()) {
+      return;
+    }
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    const uno = state.uno;
+    const victimId = uno.unoVulnerablePlayerId;
+    if (uno.phase !== "playing" || !victimId || victimId === params.catcherId) {
+      return;
+    }
+
+    const victimHandRef = getUnoHandRef(params.roomCode, victimId);
+    const victimHandSnap = await tx.get(victimHandRef);
+    if (!victimHandSnap.exists()) return;
+
+    const deckDoc = deckSnap.data() as UnoDeckDoc;
+    const victimHand = victimHandSnap.data() as UnoHandDoc;
+    const now = Date.now();
+
+    const { drawn, nextDrawPile, nextBuriedDiscard } = drawFromDeck(
+      deckDoc.drawPile,
+      deckDoc.buriedDiscard,
+      2
+    );
+    const nextCards = [...victimHand.cards, ...drawn];
+
+    const catcherName = room.players[params.catcherId]?.name ?? "اللاعب";
+    const victimName = room.players[victimId]?.name ?? "اللاعب";
+
+    tx.set(victimHandRef, {
+      cards: nextCards,
+      updatedAt: now,
+    } satisfies UnoHandDoc);
+
+    tx.set(deckRef, {
+      drawPile: nextDrawPile,
+      buriedDiscard: nextBuriedDiscard,
+      updatedAt: now,
+    } satisfies UnoDeckDoc);
+
+    tx.update(stateRef, {
+      "uno.drawPileCount": nextDrawPile.length,
+      "uno.handCounts": {
+        ...uno.handCounts,
+        [victimId]: nextCards.length,
+      },
+      "uno.unoVulnerablePlayerId": null,
+      "uno.unoSafePlayerIds": uno.unoSafePlayerIds.filter(
+        (id) => id !== victimId
+      ),
+      "uno.lastActionText": `🚨 ${catcherName} اعترض على ${victimName} (نسي UNO! +2 أوراق)`,
       updatedAt: now,
     });
   });

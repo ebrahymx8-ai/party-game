@@ -1,6 +1,6 @@
 export type GameId = "jibha" | "meen_akthar" | "bara" | "uno" | "jackaroo";
 
-export type PlayableGameId = "jibha" | "meen_akthar" | "bara";
+export type PlayableGameId = "jibha" | "meen_akthar" | "bara" | "uno";
 
 export type RejectBehavior = "resume" | "next_round";
 
@@ -68,6 +68,7 @@ export interface LastRoundOutcome {
 export interface RoomSettings {
   totalRounds: number;
   onRejectBehavior: RejectBehavior;
+  unoOpenWeaponStacking?: boolean;
 }
 
 /**
@@ -153,6 +154,68 @@ export interface BaraState {
   summary: BaraRoundSummary | null;
 }
 
+export type UnoColor = "red" | "blue" | "green" | "yellow";
+export type UnoCardColor = UnoColor | "wild";
+export type UnoCardValue =
+  | "0"
+  | "1"
+  | "2"
+  | "3"
+  | "4"
+  | "5"
+  | "6"
+  | "7"
+  | "8"
+  | "9"
+  | "skip"
+  | "reverse"
+  | "draw2"
+  | "wild"
+  | "draw4";
+
+export interface UnoCard {
+  id: string;
+  color: UnoCardColor;
+  value: UnoCardValue;
+}
+
+export type UnoPhase = "lobby" | "playing" | "round_result";
+
+export interface UnoRules {
+  openWeaponStacking: boolean;
+}
+
+export interface UnoState {
+  phase: UnoPhase;
+  roundNumber: number;
+  playerOrder: string[];
+  currentTurnIndex: number;
+  direction: 1 | -1;
+  activeColor: UnoColor;
+  discardTop: UnoCard | null;
+  drawPileCount: number;
+  handCounts: Record<string, number>;
+  pendingDraw: number;
+  rules: UnoRules;
+  drawnPlayableCardId: string | null;
+  unoVulnerablePlayerId: string | null;
+  unoSafePlayerIds: string[];
+  lastActionText: string | null;
+  winnerId: string | null;
+  winnerName: string | null;
+}
+
+export interface UnoHandDoc {
+  cards: UnoCard[];
+  updatedAt: number;
+}
+
+export interface UnoDeckDoc {
+  drawPile: UnoCard[];
+  buriedDiscard: UnoCard[];
+  updatedAt: number;
+}
+
 /**
  * Stored in `rooms/{roomCode}/state/current` — subscribable independently from RoomMeta
  * so round timers, votes, and game phases never interrupt or re-render the camera mesh.
@@ -162,5 +225,6 @@ export interface RoomGameState {
   jibha: JibhaState;
   meenAkthar: MeenAktharState;
   bara: BaraState;
+  uno: UnoState;
   updatedAt: number;
 }

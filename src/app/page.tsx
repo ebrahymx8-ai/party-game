@@ -50,6 +50,7 @@ export default function HomePage() {
   const [totalRounds, setTotalRounds] = useState<number>(DEFAULT_ROUNDS);
   const [onRejectBehavior, setOnRejectBehavior] =
     useState<RejectBehavior>("resume");
+  const [unoOpenWeaponStacking, setUnoOpenWeaponStacking] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +77,7 @@ export default function HomePage() {
         activeGame: selectedGame,
         totalRounds,
         onRejectBehavior,
+        unoOpenWeaponStacking,
       });
       router.push(`/room/${code}`);
     } catch (err) {
@@ -319,28 +321,60 @@ export default function HomePage() {
                 </span>
               </div>
 
-              {/* Rounds selector */}
-              <div className="space-y-1.5">
-                <span className="block text-xs font-bold text-[var(--text-muted)]">
-                  عدد الجولات
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {ROUND_OPTIONS.map((count) => (
+              {/* Rounds selector (for round-based games) OR UNO Open Weapon Stacking rule */}
+              {selectedGame === "uno" ? (
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-[var(--text-muted)]">
+                    قاعدة التكديس المفتوح على كل الأسلحة (+4، +2، Stop، عكس)
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
                     <button
-                      key={count}
                       type="button"
-                      onClick={() => setTotalRounds(count)}
-                      className={`rounded-xl border py-2 text-sm font-extrabold transition ${
-                        totalRounds === count
+                      onClick={() => setUnoOpenWeaponStacking(true)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        unoOpenWeaponStacking
                           ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
                           : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
                       }`}
                     >
-                      {count} جولات
+                      مفعّل (افتراضي 🔥)
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => setUnoOpenWeaponStacking(false)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        !unoOpenWeaponStacking
+                          ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      تكديس تقليدي فقط
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-[var(--text-muted)]">
+                    عدد الجولات
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {ROUND_OPTIONS.map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() => setTotalRounds(count)}
+                        className={`rounded-xl border py-2 text-sm font-extrabold transition ${
+                          totalRounds === count
+                            ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        {count} جولات
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* On Reject setting (specific to Jibha) */}
               {selectedGame === "jibha" && (

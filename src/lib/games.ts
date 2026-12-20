@@ -47,12 +47,12 @@ export const GAME_CATALOG: GameCatalogItem[] = [
   {
     id: "uno",
     name: "أونو - UNO",
-    shortTag: "بطاقات سريعة",
+    shortTag: "تكديس الأسلحة",
     description:
-      "تحدي الأوراق الشهير بألوانه وبطاقات السحب والعكس مع كاميرات أصدقائك بنفس الغرفة.",
+      "أونو الكلاسيكية مع التكديس المفتوح على كل الأسلحة (+4، +2، Stop، عكس) وأوراق خاصة لكل لاعب!",
     emoji: "🃏",
-    enabled: false,
-    badgeText: "قريباً",
+    enabled: true,
+    badgeText: "مفعّلة",
   },
   {
     id: "jackaroo",
@@ -67,7 +67,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
 ];
 
 export function isPlayableGame(id: GameId): id is PlayableGameId {
-  return id === "jibha" || id === "meen_akthar" || id === "bara";
+  return id === "jibha" || id === "meen_akthar" || id === "bara" || id === "uno";
 }
 
 export function getGameMeta(id: GameId): GameCatalogItem {

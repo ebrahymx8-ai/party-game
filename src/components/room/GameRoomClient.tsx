@@ -41,11 +41,14 @@ import { PROMPT_CATEGORY_LABELS } from "@/lib/prompts";
 import {
   activateRound,
   advanceBaraPhase,
+  callUno,
   castBaraVote,
   castMeenAktharVote,
   castVote,
+  catchUnoForgotten,
   claimRound,
   createInitialGameState,
+  drawUnoCards,
   joinRoom,
   kickPlayer,
   leaveRoom,
@@ -53,15 +56,19 @@ import {
   nextBaraRound,
   nextMeenAktharRound,
   normalizeRoomCode,
+  passUnoTurnAfterDraw,
+  playUnoCard,
   requestVarReview,
   returnToLobby,
   revealMeenAktharEarly,
   skipRound,
   startGame,
   startNextRound,
+  startNextUnoRound,
   submitBaraOutsiderGuess,
   subscribeToGameState,
   subscribeToRoomMeta,
+  subscribeToUnoHand,
   switchActiveGame,
   updateRoomSettings,
 } from "@/lib/roomService";
@@ -87,11 +94,18 @@ import {
   MeenAktharBottom,
 } from "@/components/room/MeenAktharControls";
 import { ReviewModal } from "@/components/room/ReviewModal";
+import {
+  UnoRoundResultOverlay,
+  UnoTableAndHand,
+  UnoTopBar,
+} from "@/components/room/UnoControls";
 import type {
   GameId,
   RoomGameState,
   RoomMeta,
   RoomSettings,
+  UnoCard,
+  UnoColor,
   VoteDecision,
 } from "@/types/game";
 
@@ -119,11 +133,12 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const [joinNameInput, setJoinNameInput] = useState<string | null>(null);
   const joinName = joinNameInput ?? savedName;
 
-  // Split Firestore state: RoomMeta (players/host/activeGame) vs RoomGameState (rapid game updates)
+  // Split Firestore state: RoomMeta (players/host/activeGame) vs RoomGameState vs private UnoHand
   const [room, setRoom] = useState<RoomMeta | null>(null);
   const [gameState, setGameState] = useState<RoomGameState>(() =>
     createInitialGameState("jibha")
   );
+  const [myUnoHand, setMyUnoHand] = useState<UnoCard[]>([]);
   const [isLoadingRoom, setIsLoadingRoom] = useState(
     Boolean(firebaseReady && roomCode)
   );
@@ -217,13 +232,14 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         }
         prevJibhaPhaseRef.current = currJibha;
 
-        // Sound cues for Meen Akthar & Bara transitions
-        const otherPhaseKey = `${state.activeGame}:${state.meenAkthar.phase}:${state.bara.phase}`;
+        // Sound cues for Meen Akthar, Bara & UNO transitions
+        const otherPhaseKey = `${state.activeGame}:${state.meenAkthar.phase}:${state.bara.phase}:${state.uno.phase}`;
         const prevOther = prevOtherPhaseRef.current;
         if (prevOther && prevOther !== otherPhaseKey) {
           if (
             state.meenAkthar.phase === "finished" ||
-            state.bara.phase === "finished"
+            state.bara.phase === "finished" ||
+            state.uno.phase === "round_result"
           ) {
             soundFX.victory();
           } else if (
@@ -251,6 +267,24 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const isJoined = Boolean(room && myId && room.players[myId] && !isKicked);
   const isHost = Boolean(room && myId && room.hostId === myId);
   const activeGame: GameId = room?.activeGame ?? "jibha";
+
+  // 3) Separate private subscription ONLY for my UNO hand (`rooms/{code}/unoHands/{myId}`)
+  useEffect(() => {
+    if (!firebaseReady || !roomCode || !myId || !isJoined || activeGame !== "uno") {
+      return;
+    }
+
+    const unsubscribe = subscribeToUnoHand(
+      roomCode,
+      myId,
+      (cards) => setMyUnoHand(cards),
+      () => {
+        // Ignore transient permission/deletion errors
+      }
+    );
+
+    return () => unsubscribe();
+  }, [firebaseReady, roomCode, myId, isJoined, activeGame]);
 
   const playersList = useMemo(
     () => (room ? Object.values(room.players) : []),
@@ -513,7 +547,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     [activeGame, gameState.meenAkthar.phase, gameState.bara.phase, roomCode, myId]
   );
 
-  // Memoize CameraGrid vote badges so VideoTiles don't re-render unnecessarily
+  // Memoize CameraGrid badges so VideoTiles don't re-render unnecessarily
   const voteBadges = useMemo(() => {
     if (
       activeGame === "meen_akthar" &&
@@ -529,8 +563,28 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
       }
       return map;
     }
+
+    if (activeGame === "uno" && gameState.uno.phase === "playing") {
+      const map: Record<string, string> = {};
+      for (const [pid, count] of Object.entries(gameState.uno.handCounts)) {
+        if (count === 1 && gameState.uno.unoSafePlayerIds.includes(pid)) {
+          map[pid] = "🔥 UNO! (1)";
+        } else {
+          map[pid] = `🃏 ${count}`;
+        }
+      }
+      return map;
+    }
+
     return undefined;
-  }, [activeGame, gameState.meenAkthar.phase, gameState.meenAkthar.voteCounts]);
+  }, [
+    activeGame,
+    gameState.meenAkthar.phase,
+    gameState.meenAkthar.voteCounts,
+    gameState.uno.phase,
+    gameState.uno.handCounts,
+    gameState.uno.unoSafePlayerIds,
+  ]);
 
   const stableCopyInvite = useCallback(() => {
     void handleCopyInvite();
@@ -694,7 +748,8 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const isInLobby =
     (activeGame === "jibha" && gameState.jibha.phase === "lobby") ||
     (activeGame === "meen_akthar" && gameState.meenAkthar.phase === "lobby") ||
-    (activeGame === "bara" && gameState.bara.phase === "lobby");
+    (activeGame === "bara" && gameState.bara.phase === "lobby") ||
+    (activeGame === "uno" && gameState.uno.phase === "lobby");
 
   const isGameFinished =
     (activeGame === "jibha" && gameState.jibha.phase === "finished") ||
@@ -707,10 +762,15 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
       ? gameState.jibha.currentRound
       : activeGame === "meen_akthar"
       ? gameState.meenAkthar.currentRound
+      : activeGame === "uno"
+      ? gameState.uno.roundNumber
       : gameState.bara.currentRound;
 
   const isJibhaActive =
     activeGame === "jibha" && gameState.jibha.phase === "active";
+
+  const isUnoPlaying =
+    activeGame === "uno" && gameState.uno.phase === "playing";
 
   const isTileVoteSelectable =
     (activeGame === "meen_akthar" && gameState.meenAkthar.phase === "voting") ||
@@ -721,6 +781,8 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
       ? gameState.meenAkthar.votes[myId] ?? null
       : activeGame === "bara"
       ? gameState.bara.votes[myId] ?? null
+      : isUnoPlaying
+      ? gameState.uno.playerOrder[gameState.uno.currentTurnIndex] ?? null
       : null;
 
   return (
@@ -749,8 +811,9 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
 
           {!isInLobby && (
             <span className="hidden rounded-xl bg-[var(--accent-soft-bg)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent-text)] sm:inline-block">
-              {activeGameMeta.emoji} {currentRoundNumber}/
-              {room.settings.totalRounds}
+              {activeGame === "uno"
+                ? `${activeGameMeta.emoji} جولة ${currentRoundNumber}`
+                : `${activeGameMeta.emoji} ${currentRoundNumber}/${room.settings.totalRounds}`}
             </span>
           )}
         </div>
@@ -872,6 +935,10 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           />
         )}
 
+      {isUnoPlaying && (
+        <UnoTopBar state={gameState.uno} players={room.players} myId={myId} />
+      )}
+
       {/* Persistent 2x2 Camera Grid (flex-1 min-h-0, React.memo isolated!) */}
       <CameraGrid
         players={playersList}
@@ -950,6 +1017,25 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
               }
             />
           )}
+
+        {/* UNO Center Table + Private Hand Strip */}
+        {isUnoPlaying && (
+          <UnoTableAndHand
+            state={gameState.uno}
+            myHand={myUnoHand}
+            myId={myId}
+            players={room.players}
+            onPlayCard={(cardId: string, chosenColor?: UnoColor) =>
+              playUnoCard({ roomCode, playerId: myId, cardId, chosenColor })
+            }
+            onDrawCards={() => drawUnoCards({ roomCode, playerId: myId })}
+            onPassAfterDraw={() =>
+              passUnoTurnAfterDraw({ roomCode, playerId: myId })
+            }
+            onCallUno={() => callUno({ roomCode, playerId: myId })}
+            onCatchUno={() => catchUnoForgotten({ roomCode, catcherId: myId })}
+          />
+        )}
 
         {/* Unified Lobby Controls */}
         {isInLobby && (
@@ -1097,6 +1183,17 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           onRematch={handleRematch}
           onReturnToLobby={handleReturnToLobby}
           onOpenGameSwitcher={() => setIsGameSwitcherOpen(true)}
+        />
+      )}
+
+      {activeGame === "uno" && gameState.uno.phase === "round_result" && (
+        <UnoRoundResultOverlay
+          state={gameState.uno}
+          players={playersList}
+          isHost={isHost}
+          onNewRound={() => startNextUnoRound({ roomCode, hostId: myId })}
+          onOpenGameSwitcher={() => setIsGameSwitcherOpen(true)}
+          onReturnToLobby={handleReturnToLobby}
         />
       )}
 
