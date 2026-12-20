@@ -1,6 +1,6 @@
 export type GameId = "jibha" | "meen_akthar" | "bara" | "uno" | "jackaroo";
 
-export type PlayableGameId = "jibha" | "meen_akthar" | "bara" | "uno" | "jackaroo";
+export type PlayableGameId = "jibha" | "meen_akthar" | "bara" | "uno";
 
 export type RejectBehavior = "resume" | "next_round";
 

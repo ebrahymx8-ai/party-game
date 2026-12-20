@@ -42,7 +42,6 @@ import {
   activateRound,
   addUnoBot,
   advanceBaraPhase,
-  burnJackarooCard,
   callUno,
   castBaraVote,
   castMeenAktharVote,
@@ -59,7 +58,6 @@ import {
   nextMeenAktharRound,
   normalizeRoomCode,
   passUnoTurnAfterDraw,
-  playJackarooMove,
   playUnoCard,
   removeUnoBot,
   requestVarReview,
@@ -67,13 +65,10 @@ import {
   revealMeenAktharEarly,
   skipRound,
   startGame,
-  startNextJackarooRound,
   startNextRound,
   startNextUnoRound,
   submitBaraOutsiderGuess,
-  submitJackarooExchange,
   subscribeToGameState,
-  subscribeToJackarooHand,
   subscribeToRoomMeta,
   subscribeToUnoHand,
   switchActiveGame,
@@ -81,7 +76,6 @@ import {
 } from "@/lib/roomService";
 import { captureVideoSnapshot } from "@/lib/snapshot";
 import { soundFX } from "@/lib/sound";
-import { useJackarooBotController } from "@/hooks/useJackarooBotController";
 import { useLocalMedia } from "@/hooks/useLocalMedia";
 import { useUnoBotController } from "@/hooks/useUnoBotController";
 import { useWebRTCMesh } from "@/hooks/useWebRTCMesh";
@@ -103,16 +97,10 @@ import {
   MeenAktharBottom,
 } from "@/components/room/MeenAktharControls";
 import { ReviewModal } from "@/components/room/ReviewModal";
-import {
-  JackarooRoundResultOverlay,
-  JackarooTabletop,
-} from "@/components/room/JackarooTabletop";
 import { UnoRoundResultOverlay } from "@/components/room/UnoControls";
 import { UnoTabletop } from "@/components/room/UnoTabletop";
-import type { JackarooMove } from "@/lib/jackarooEngine";
 import type {
   GameId,
-  JackarooCard,
   RoomGameState,
   RoomMeta,
   RoomSettings,
@@ -145,13 +133,12 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const [joinNameInput, setJoinNameInput] = useState<string | null>(null);
   const joinName = joinNameInput ?? savedName;
 
-  // Split Firestore state: RoomMeta vs RoomGameState vs private UNO/Jackaroo hands
+  // Split Firestore state: RoomMeta vs RoomGameState vs private UNO hand
   const [room, setRoom] = useState<RoomMeta | null>(null);
   const [gameState, setGameState] = useState<RoomGameState>(() =>
     createInitialGameState("jibha")
   );
   const [myUnoHand, setMyUnoHand] = useState<UnoCard[]>([]);
-  const [myJackarooHand, setMyJackarooHand] = useState<JackarooCard[]>([]);
   const [isLoadingRoom, setIsLoadingRoom] = useState(
     Boolean(firebaseReady && roomCode)
   );
@@ -245,15 +232,14 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         }
         prevJibhaPhaseRef.current = currJibha;
 
-        // Sound cues for Meen Akthar, Bara, UNO & Jackaroo transitions
-        const otherPhaseKey = `${state.activeGame}:${state.meenAkthar.phase}:${state.bara.phase}:${state.uno.phase}:${state.jackaroo.phase}`;
+        // Sound cues for Meen Akthar, Bara & UNO transitions
+        const otherPhaseKey = `${state.activeGame}:${state.meenAkthar.phase}:${state.bara.phase}:${state.uno.phase}`;
         const prevOther = prevOtherPhaseRef.current;
         if (prevOther && prevOther !== otherPhaseKey) {
           if (
             state.meenAkthar.phase === "finished" ||
             state.bara.phase === "finished" ||
-            state.uno.phase === "round_result" ||
-            state.jackaroo.phase === "round_result"
+            state.uno.phase === "round_result"
           ) {
             soundFX.victory();
           } else if (
@@ -280,7 +266,8 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   );
   const isJoined = Boolean(room && myId && room.players[myId] && !isKicked);
   const isHost = Boolean(room && myId && room.hostId === myId);
-  const activeGame: GameId = room?.activeGame ?? "jibha";
+  const activeGame: GameId =
+    room?.activeGame === "jackaroo" ? "jibha" : (room?.activeGame ?? "jibha");
 
   // 3) Separate private subscription ONLY for my UNO hand (`rooms/{code}/unoHands/{myId}`)
   useEffect(() => {
@@ -294,30 +281,6 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
       (cards) => setMyUnoHand(cards),
       () => {
         // Ignore transient permission/deletion errors
-      }
-    );
-
-    return () => unsubscribe();
-  }, [firebaseReady, roomCode, myId, isJoined, activeGame]);
-
-  // 4) Separate private subscription ONLY for my Jackaroo hand (`rooms/{code}/jackarooHands/{myId}`)
-  useEffect(() => {
-    if (
-      !firebaseReady ||
-      !roomCode ||
-      !myId ||
-      !isJoined ||
-      activeGame !== "jackaroo"
-    ) {
-      return;
-    }
-
-    const unsubscribe = subscribeToJackarooHand(
-      roomCode,
-      myId,
-      (cards) => setMyJackarooHand(cards),
-      () => {
-        // Ignore transient errors
       }
     );
 
@@ -343,19 +306,11 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     [playersList, myId]
   );
 
-  // Isolated Host-only Smart AI Bot turn controllers (UNO + Jackaroo)
+  // Isolated Host-only Smart AI Bot turn controller (UNO)
   useUnoBotController({
     roomCode,
     activeGame,
     unoState: gameState.uno,
-    players: room?.players ?? {},
-    isHost,
-  });
-
-  useJackarooBotController({
-    roomCode,
-    activeGame,
-    jackarooState: gameState.jackaroo,
     players: room?.players ?? {},
     isHost,
   });
@@ -836,8 +791,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     (activeGame === "jibha" && gameState.jibha.phase === "lobby") ||
     (activeGame === "meen_akthar" && gameState.meenAkthar.phase === "lobby") ||
     (activeGame === "bara" && gameState.bara.phase === "lobby") ||
-    (activeGame === "uno" && gameState.uno.phase === "lobby") ||
-    (activeGame === "jackaroo" && gameState.jackaroo.phase === "lobby");
+    (activeGame === "uno" && gameState.uno.phase === "lobby");
 
   const isGameFinished =
     (activeGame === "jibha" && gameState.jibha.phase === "finished") ||
@@ -852,8 +806,6 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
       ? gameState.meenAkthar.currentRound
       : activeGame === "uno"
       ? gameState.uno.roundNumber
-      : activeGame === "jackaroo"
-      ? gameState.jackaroo.roundNumber
       : gameState.bara.currentRound;
 
   const isJibhaActive =
@@ -861,11 +813,6 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
 
   const isUnoPlaying =
     activeGame === "uno" && gameState.uno.phase === "playing";
-
-  const isJackarooPlaying =
-    activeGame === "jackaroo" &&
-    (gameState.jackaroo.phase === "exchange" ||
-      gameState.jackaroo.phase === "playing");
 
   const isTileVoteSelectable =
     (activeGame === "meen_akthar" && gameState.meenAkthar.phase === "voting") ||
@@ -906,7 +853,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
 
           {!isInLobby && (
             <span className="hidden rounded-xl bg-[var(--accent-soft-bg)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent-text)] sm:inline-block">
-              {activeGame === "uno" || activeGame === "jackaroo"
+              {activeGame === "uno"
                 ? `${activeGameMeta.emoji} جولة ${currentRoundNumber}`
                 : `${activeGameMeta.emoji} ${currentRoundNumber}/${room.settings.totalRounds}`}
             </span>
@@ -1030,7 +977,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           />
         )}
 
-      {/* Main Play Area: Tabletop Session for UNO / Jackaroo OR Persistent 2x2 Camera Grid */}
+      {/* Main Play Area: Tabletop Session for UNO OR Persistent 2x2 Camera Grid */}
       {isUnoPlaying ? (
         <UnoTabletop
           state={gameState.uno}
@@ -1056,31 +1003,6 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           }
           onCallUno={() => callUno({ roomCode, playerId: myId })}
           onCatchUno={() => catchUnoForgotten({ roomCode, catcherId: myId })}
-        />
-      ) : isJackarooPlaying ? (
-        <JackarooTabletop
-          state={gameState.jackaroo}
-          players={room.players}
-          myId={myId}
-          myHand={myJackarooHand}
-          isHostViewer={isHost}
-          localStream={localStream}
-          remoteStreams={remoteStreams}
-          connectionStates={connectionStates}
-          isCameraOff={isCameraOff}
-          facingMode={facingMode}
-          onLocalVideoRef={handleLocalVideoRef}
-          onKickPlayer={handleKickPlayer}
-          onReconnectPeer={reconnectPeer}
-          onExchangeCard={(cardId: string) =>
-            submitJackarooExchange({ roomCode, playerId: myId, cardId })
-          }
-          onPlayMove={(cardId: string, move: JackarooMove) =>
-            playJackarooMove({ roomCode, playerId: myId, cardId, move })
-          }
-          onBurnCard={(cardId: string) =>
-            burnJackarooCard({ roomCode, playerId: myId, cardId })
-          }
         />
       ) : (
         <CameraGrid
@@ -1324,20 +1246,6 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
           onReturnToLobby={handleReturnToLobby}
         />
       )}
-
-      {activeGame === "jackaroo" &&
-        gameState.jackaroo.phase === "round_result" && (
-          <JackarooRoundResultOverlay
-            state={gameState.jackaroo}
-            players={playersList}
-            isHost={isHost}
-            onNewRound={() =>
-              startNextJackarooRound({ roomCode, hostId: myId })
-            }
-            onOpenGameSwitcher={() => setIsGameSwitcherOpen(true)}
-            onReturnToLobby={handleReturnToLobby}
-          />
-        )}
 
       {isGameSwitcherOpen && isHost && (
         <GameSwitcherModal

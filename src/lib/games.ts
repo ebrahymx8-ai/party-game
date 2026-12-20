@@ -57,12 +57,12 @@ export const GAME_CATALOG: GameCatalogItem[] = [
   {
     id: "jackaroo",
     name: "جاكارو - Jackaroo",
-    shortTag: "لوح خشبي وورق",
+    shortTag: "قريباً",
     description:
-      "جاكارو الكلاسيكية بجلسة طاولة دائرية: فردي أو فرق (2 ضد 2)، تبديل J حتى داخل الحماية، 4 للخلف، وتقسيم الـ 7!",
+      "لعبة جاكارو الجماعية بروح الجلسة الحقيقية مع أصدقائك على نفس الطاولة — قادمة قريباً!",
     emoji: "🎲",
-    enabled: true,
-    badgeText: "مفعّلة",
+    enabled: false,
+    badgeText: "قريباً",
   },
 ];
 
@@ -71,8 +71,7 @@ export function isPlayableGame(id: GameId): id is PlayableGameId {
     id === "jibha" ||
     id === "meen_akthar" ||
     id === "bara" ||
-    id === "uno" ||
-    id === "jackaroo"
+    id === "uno"
   );
 }
 

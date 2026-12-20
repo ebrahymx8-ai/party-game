@@ -269,6 +269,9 @@ export async function createRoom(params: {
   }
 
   const activeGame: GameId = params.activeGame ?? "jibha";
+  if (activeGame === "jackaroo") {
+    throw new Error("لعبة جاكارو غير متاحة حالياً (قريباً).");
+  }
   const openWeaponStacking = params.unoOpenWeaponStacking ?? true;
   const jackarooMode: JackarooMode = params.jackarooMode ?? "teams";
   const jackarooIncludeJokers = params.jackarooIncludeJokers ?? true;
@@ -706,6 +709,10 @@ export async function switchActiveGame(params: {
   hostId: string;
   nextGame: GameId;
 }): Promise<void> {
+  if (params.nextGame === "jackaroo") {
+    throw new Error("لعبة جاكارو غير متاحة حالياً (قريباً).");
+  }
+
   const db = getFirebaseDb();
   const roomRef = getRoomRef(params.roomCode);
   const stateRef = getGameStateRef(params.roomCode);
@@ -727,9 +734,8 @@ export async function switchActiveGame(params: {
       : createInitialGameState(params.nextGame);
 
     const now = Date.now();
-    // Keep bots for UNO and Jackaroo; strip bots automatically if switching to a camera-only game
-    const supportsBots =
-      params.nextGame === "uno" || params.nextGame === "jackaroo";
+    // Keep bots for UNO only; strip bots automatically if switching to a camera-only game
+    const supportsBots = params.nextGame === "uno";
     const filteredPlayers: Record<string, Player> = {};
     for (const [id, p] of Object.entries(room.players)) {
       if (supportsBots || !p.isBot) {
@@ -850,98 +856,7 @@ export async function startGame(params: {
     const now = Date.now();
 
     if (room.activeGame === "jackaroo") {
-      // Auto-fill up to 4 seats with smart bots so all 4 Jackaroo tracks & 2v2 teams work seamlessly
-      const playersWithFill: Record<string, Player> = resetPlayerScores(
-        room.players
-      );
-      let existingList = Object.values(playersWithFill).sort(
-        (a, b) => a.joinedAt - b.joinedAt
-      );
-      let botSeq = 1;
-      while (existingList.length < MAX_PLAYERS) {
-        const existingNames = new Set(existingList.map((p) => p.name));
-        let botName = `بوت ${botSeq}`;
-        while (existingNames.has(botName)) {
-          botSeq++;
-          botName = `بوت ${botSeq}`;
-        }
-        const botId = `bot_${now.toString(36)}_${botSeq}_${Math.random().toString(36).slice(2, 4)}`;
-        const bot: Player = {
-          id: botId,
-          name: botName,
-          isHost: false,
-          isBot: true,
-          score: 0,
-          joinedAt: now + botSeq,
-          avatarColor: pickAvatarColor(playersWithFill),
-        };
-        playersWithFill[botId] = bot;
-        existingList = Object.values(playersWithFill).sort(
-          (a, b) => a.joinedAt - b.joinedAt
-        );
-        botSeq++;
-      }
-
-      const seatOrder = existingList.slice(0, 4).map((p) => p.id);
-      const mode: JackarooMode = room.settings.jackarooMode ?? "teams";
-      const includeJokers = room.settings.jackarooIncludeJokers ?? true;
-      const deck = createShuffledJackarooDeck(includeJokers);
-      const handCounts: Record<string, number> = {};
-
-      for (const pid of seatOrder) {
-        const hand = deck.splice(0, 4);
-        handCounts[pid] = hand.length;
-        tx.set(getJackarooHandRef(params.roomCode, pid), {
-          cards: hand,
-          updatedAt: now,
-        } satisfies JackarooHandDoc);
-      }
-
-      tx.set(getJackarooDeckRef(params.roomCode), {
-        drawPile: deck,
-        buriedDiscard: [],
-        updatedAt: now,
-      } satisfies JackarooDeckDoc);
-
-      tx.update(roomRef, {
-        players: playersWithFill,
-        updatedAt: now,
-      });
-
-      tx.set(stateRef, {
-        ...prevState,
-        activeGame: "jackaroo",
-        jackaroo: {
-          phase: "exchange",
-          roundNumber: 1,
-          rules: {
-            mode,
-            includeJokers,
-            allowSwapProtected: true,
-            fourDirection: "backward_only",
-          },
-          seatOrder,
-          currentTurnSeat: 0,
-          marbles: createInitialMarbles(),
-          discardTop: null,
-          drawPileCount: deck.length,
-          handCounts,
-          exchangePicks: {},
-          lastActionText:
-            mode === "teams"
-              ? "🔀 مرحلة التبديل: اختر ورقة لتبديلها مع شريكك المقابل!"
-              : "🔀 مرحلة التبديل: اختر ورقة لتمريرها للاعب التالي!",
-          lastEvent: {
-            id: `ev_${now}_deal`,
-            type: "deal",
-            dealCount: 4,
-          },
-          winnerLabel: null,
-          winnerPlayerIds: [],
-        } satisfies JackarooState,
-        updatedAt: now,
-      });
-      return;
+      throw new Error("لعبة جاكارو غير متاحة حالياً (قريباً).");
     }
 
     tx.update(roomRef, {
@@ -2549,7 +2464,7 @@ export async function addUnoBot(params: {
     if (room.hostId !== params.hostId) {
       throw new Error("فقط المضيف يمكنه إضافة بوت.");
     }
-    if (room.activeGame !== "uno" && room.activeGame !== "jackaroo") return;
+    if (room.activeGame !== "uno") return;
 
     const currentPlayers = Object.values(room.players);
     if (currentPlayers.length >= MAX_PLAYERS) {
