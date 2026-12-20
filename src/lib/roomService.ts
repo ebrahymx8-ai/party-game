@@ -1,5 +1,6 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   runTransaction,
   updateDoc,
@@ -441,8 +442,9 @@ export async function leaveRoom(params: {
     const remainingList = Object.values(remainingPlayers).sort(
       (a, b) => a.joinedAt - b.joinedAt
     );
+    const remainingHumans = remainingList.filter((p) => !p.isBot);
 
-    if (remainingList.length === 0) {
+    if (remainingHumans.length === 0) {
       tx.delete(roomRef);
       if (stateSnap.exists()) tx.delete(stateRef);
       return;
@@ -450,7 +452,7 @@ export async function leaveRoom(params: {
 
     let nextHostId = room.hostId;
     if (room.hostId === params.playerId) {
-      const promoted = remainingList[0];
+      const promoted = remainingHumans[0];
       nextHostId = promoted.id;
       remainingPlayers[promoted.id] = {
         ...promoted,
@@ -622,9 +624,17 @@ export async function switchActiveGame(params: {
       : createInitialGameState(params.nextGame);
 
     const now = Date.now();
+    // Keep bots only for UNO; strip bots automatically if switching to a camera-only game
+    const filteredPlayers: Record<string, Player> = {};
+    for (const [id, p] of Object.entries(room.players)) {
+      if (params.nextGame === "uno" || !p.isBot) {
+        filteredPlayers[id] = { ...p, score: 0 };
+      }
+    }
+
     tx.update(roomRef, {
       activeGame: params.nextGame,
-      players: resetPlayerScores(room.players),
+      players: filteredPlayers,
       updatedAt: now,
     });
 
@@ -2264,4 +2274,135 @@ export async function catchUnoForgotten(params: {
       updatedAt: now,
     });
   });
+}
+
+// =========================================================================
+// UNO Smart Bot Management (Host-only add/remove & private hand reader)
+// =========================================================================
+
+const BOT_NAMES = ["بوت 1", "بوت 2", "بوت 3"] as const;
+
+export async function addUnoBot(params: {
+  roomCode: string;
+  hostId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(roomRef);
+    if (!snap.exists()) return;
+
+    const room = snap.data() as RoomMeta;
+    if (room.hostId !== params.hostId) {
+      throw new Error("فقط المضيف يمكنه إضافة بوت.");
+    }
+    if (room.activeGame !== "uno") return;
+
+    const currentPlayers = Object.values(room.players);
+    if (currentPlayers.length >= MAX_PLAYERS) {
+      throw new Error(`الغرفة ممتلئة (${MAX_PLAYERS}/${MAX_PLAYERS}).`);
+    }
+
+    const existingNames = new Set(currentPlayers.map((p) => p.name));
+    const botName =
+      BOT_NAMES.find((name) => !existingNames.has(name)) ??
+      `بوت ${currentPlayers.filter((p) => p.isBot).length + 1}`;
+
+    const now = Date.now();
+    const botId = `bot_${now.toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+
+    const botPlayer: Player = {
+      id: botId,
+      name: botName,
+      isHost: false,
+      isBot: true,
+      score: 0,
+      joinedAt: now,
+      avatarColor: pickAvatarColor(room.players),
+    };
+
+    tx.update(roomRef, {
+      players: {
+        ...room.players,
+        [botId]: botPlayer,
+      },
+      updatedAt: now,
+    });
+  });
+}
+
+export async function removeUnoBot(params: {
+  roomCode: string;
+  hostId: string;
+  botId?: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+    ]);
+    if (!roomSnap.exists()) return;
+
+    const room = roomSnap.data() as RoomMeta;
+    if (room.hostId !== params.hostId) return;
+
+    const bots = Object.values(room.players)
+      .filter((p) => p.isBot)
+      .sort((a, b) => b.joinedAt - a.joinedAt);
+
+    const targetBot = params.botId
+      ? room.players[params.botId]
+      : bots[0];
+    if (!targetBot || !targetBot.isBot) return;
+
+    const remainingPlayers = { ...room.players };
+    delete remainingPlayers[targetBot.id];
+
+    const now = Date.now();
+    tx.update(roomRef, {
+      players: remainingPlayers,
+      updatedAt: now,
+    });
+
+    if (stateSnap.exists()) {
+      const state = stateSnap.data() as RoomGameState;
+      if (state.uno?.phase === "playing" && state.uno.playerOrder.includes(targetBot.id)) {
+        const nextOrder = state.uno.playerOrder.filter((id) => id !== targetBot.id);
+        const nextTurnIndex =
+          nextOrder.length > 0 ? state.uno.currentTurnIndex % nextOrder.length : 0;
+        const nextHandCounts = { ...state.uno.handCounts };
+        delete nextHandCounts[targetBot.id];
+        tx.update(stateRef, {
+          "uno.playerOrder": nextOrder,
+          "uno.currentTurnIndex": nextTurnIndex,
+          "uno.handCounts": nextHandCounts,
+          "uno.drawnPlayableCardId": null,
+          "uno.unoVulnerablePlayerId":
+            state.uno.unoVulnerablePlayerId === targetBot.id
+              ? null
+              : state.uno.unoVulnerablePlayerId,
+          updatedAt: now,
+        });
+      }
+    }
+  });
+}
+
+/**
+ * One-shot read of a bot's private hand (`rooms/{code}/unoHands/{botId}`),
+ * used exclusively by the Host's bot turn controller.
+ */
+export async function getUnoHandOnce(
+  roomCode: string,
+  playerId: string
+): Promise<UnoCard[]> {
+  const snap = await getDoc(getUnoHandRef(roomCode, playerId));
+  if (!snap.exists()) return [];
+  const data = snap.data() as Partial<UnoHandDoc>;
+  return Array.isArray(data.cards) ? data.cards : [];
 }

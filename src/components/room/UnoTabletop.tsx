@@ -103,7 +103,13 @@ const TabletopSeat = memo(function TabletopSeatComponent({
           facingMode={isLocal ? facingMode : "user"}
           connectionState={connectionState}
           isVotedTarget={isCurrentTurn}
-          voteBadgeText={isCurrentTurn ? "⚡ دوره الآن" : null}
+          voteBadgeText={
+            isCurrentTurn
+              ? player.isBot
+                ? "🤖 يفكّر..."
+                : "⚡ دوره الآن"
+              : null
+          }
           onLocalVideoRef={isLocal ? onLocalVideoRef : undefined}
           onKick={onKick}
           onReconnect={onReconnect}
@@ -306,6 +312,8 @@ export function UnoTabletop({
             >
               {isMyTurn
                 ? "⚡ دورك الآن!"
+                : currentTurnPlayer?.isBot
+                ? `🤖 ${currentTurnPlayer.name} يفكّر...`
                 : `دور: ${currentTurnPlayer?.name ?? "..."}`}
             </span>
 

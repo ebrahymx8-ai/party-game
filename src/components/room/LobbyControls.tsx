@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Gamepad2, Play, Share2 } from "lucide-react";
+import {
+  Bot,
+  Check,
+  Copy,
+  Gamepad2,
+  Play,
+  Share2,
+  UserMinus,
+} from "lucide-react";
 import { MAX_PLAYERS, ROUND_OPTIONS } from "@/lib/constants";
 import { getGameMeta } from "@/lib/games";
 import type { GameId, RejectBehavior, RoomSettings } from "@/types/game";
@@ -10,6 +18,7 @@ interface LobbyControlsProps {
   roomCode: string;
   activeGame: GameId;
   playerCount: number;
+  botCount: number;
   settings: RoomSettings;
   isHost: boolean;
   copiedInvite: boolean;
@@ -17,6 +26,8 @@ interface LobbyControlsProps {
   onShareInvite: () => void;
   onUpdateSettings: (next: RoomSettings) => Promise<void>;
   onOpenGameSwitcher: () => void;
+  onAddBot: () => Promise<void>;
+  onRemoveBot: () => Promise<void>;
   onStartGame: () => Promise<void>;
 }
 
@@ -24,6 +35,7 @@ export function LobbyControls({
   roomCode,
   activeGame,
   playerCount,
+  botCount,
   settings,
   isHost,
   copiedInvite,
@@ -31,10 +43,22 @@ export function LobbyControls({
   onShareInvite,
   onUpdateSettings,
   onOpenGameSwitcher,
+  onAddBot,
+  onRemoveBot,
   onStartGame,
 }: LobbyControlsProps) {
   const [isStarting, setIsStarting] = useState(false);
+  const [isUpdatingBot, setIsUpdatingBot] = useState(false);
   const gameMeta = getGameMeta(activeGame);
+
+  const handleBotAction = async (fn: () => Promise<void>) => {
+    setIsUpdatingBot(true);
+    try {
+      await fn();
+    } finally {
+      setIsUpdatingBot(false);
+    }
+  };
 
   const handleStart = async () => {
     setIsStarting(true);
@@ -119,8 +143,27 @@ export function LobbyControls({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-1.5">
               {activeGame === "uno" ? (
-                <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-3 py-1.5 text-xs font-extrabold text-[var(--accent-text)]">
-                  🃏 7 أوراق • تكديس السحب (+2 و +4 فقط) • جلسة طاولة
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isUpdatingBot || playerCount >= MAX_PLAYERS}
+                    onClick={() => void handleBotAction(onAddBot)}
+                    className="flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-3 py-1.5 text-xs font-extrabold text-[var(--accent-text)] transition hover:opacity-90 disabled:opacity-45"
+                  >
+                    <Bot className="h-3.5 w-3.5" />
+                    <span>إضافة بوت</span>
+                  </button>
+                  {botCount > 0 && (
+                    <button
+                      type="button"
+                      disabled={isUpdatingBot}
+                      onClick={() => void handleBotAction(onRemoveBot)}
+                      className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/12 px-3 py-1.5 text-xs font-extrabold text-rose-500 transition hover:bg-rose-500/20 disabled:opacity-45"
+                    >
+                      <UserMinus className="h-3.5 w-3.5" />
+                      <span>إزالة بوت ({botCount})</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">

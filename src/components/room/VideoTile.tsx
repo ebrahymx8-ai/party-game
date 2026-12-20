@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import {
+  Bot,
   Camera,
   Check,
   Crown,
@@ -55,8 +56,11 @@ function VideoTileComponent({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [confirmKick, setConfirmKick] = useState(false);
 
-  // Only update srcObject when the MediaStream reference itself changes
+  const isBot = Boolean(player.isBot);
+
+  // Only update srcObject when the MediaStream reference itself changes (never for bots)
   useEffect(() => {
+    if (isBot) return;
     const el = videoRef.current;
     if (!el) return;
 
@@ -65,7 +69,7 @@ function VideoTileComponent({
     } else if (!stream && el.srcObject !== null) {
       el.srcObject = null;
     }
-  }, [stream]);
+  }, [stream, isBot]);
 
   useEffect(() => {
     if (!isLocal || !onLocalVideoRef) return;
@@ -81,15 +85,18 @@ function VideoTileComponent({
 
   const shouldMirror = isLocal && facingMode === "user";
   const hasLiveVideo =
+    !isBot &&
     Boolean(stream) &&
     !isCameraOff &&
     (stream?.getVideoTracks().some((t) => t.readyState === "live") ?? false);
 
   const isFailed =
+    !isBot &&
     !isLocal &&
     (connectionState === "failed" || connectionState === "disconnected");
 
   const isConnecting =
+    !isBot &&
     !isLocal &&
     !hasLiveVideo &&
     !isFailed &&
@@ -129,16 +136,18 @@ function VideoTileComponent({
           : "border-[var(--tile-border)]"
       }`}
     >
-      {/* Always-live Video Element positioned absolutely so intrinsic video size never stretches the 2x2 grid */}
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted={isLocal}
-        className={`absolute inset-0 h-full w-full object-cover ${
-          shouldMirror ? "-scale-x-100" : ""
-        } ${hasLiveVideo ? "opacity-100" : "opacity-0"}`}
-      />
+      {/* Always-live Video Element for human players only (bots never use WebRTC/video) */}
+      {!isBot && (
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted={isLocal}
+          className={`absolute inset-0 h-full w-full object-cover ${
+            shouldMirror ? "-scale-x-100" : ""
+          } ${hasLiveVideo ? "opacity-100" : "opacity-0"}`}
+        />
+      )}
 
       {/* Camera Shutter Flash Effect on Snapshot Capture */}
       {flashNonce > 0 && (
@@ -158,16 +167,24 @@ function VideoTileComponent({
         </div>
       )}
 
-      {/* Placeholder when video is off or connecting */}
+      {/* Placeholder for Bot Seat OR when human video is off/connecting */}
       {!hasLiveVideo && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[var(--tile-bg)] p-2 text-center sm:gap-2 sm:p-3">
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-black text-slate-950 sm:h-12 sm:w-12 sm:text-xl"
             style={{ backgroundColor: player.avatarColor }}
           >
-            {player.name.slice(0, 1)}
+            {isBot ? (
+              <Bot className="h-5 w-5 text-slate-950 sm:h-6 sm:w-6" />
+            ) : (
+              player.name.slice(0, 1)
+            )}
           </div>
-          {isLocal && isCameraOff ? (
+          {isBot ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-[10px] font-black text-[var(--accent-text)]">
+              {isVotedTarget ? "يفكّر..." : "BOT ذكي"}
+            </span>
+          ) : isLocal && isCameraOff ? (
             <span className="flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)]">
               <VideoOff className="h-3.5 w-3.5" />
               الكاميرا مغلقة
@@ -208,7 +225,7 @@ function VideoTileComponent({
       {/* Lightweight Top Scrim (no backdrop-blur for smooth Safari/iPadOS FPS) */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-slate-950/75 to-transparent" />
 
-      {/* Top Right: Name + Host Badge */}
+      {/* Top Right: Name + BOT/Host Badge */}
       <div className="absolute right-2 top-2 z-10 flex max-w-[66%] items-center gap-1.5 rounded-full bg-slate-950/85 px-2.5 py-1 text-white">
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -218,6 +235,11 @@ function VideoTileComponent({
           {player.name}
           {isLocal ? " (أنت)" : ""}
         </span>
+        {isBot && (
+          <span className="shrink-0 rounded bg-sky-500/25 px-1 py-0.5 font-mono text-[9px] font-black text-sky-300">
+            BOT
+          </span>
+        )}
         {player.isHost && (
           <Crown
             className="h-3.5 w-3.5 shrink-0 text-amber-400"

@@ -40,6 +40,7 @@ import {
 import { PROMPT_CATEGORY_LABELS } from "@/lib/prompts";
 import {
   activateRound,
+  addUnoBot,
   advanceBaraPhase,
   callUno,
   castBaraVote,
@@ -58,6 +59,7 @@ import {
   normalizeRoomCode,
   passUnoTurnAfterDraw,
   playUnoCard,
+  removeUnoBot,
   requestVarReview,
   returnToLobby,
   revealMeenAktharEarly,
@@ -75,6 +77,7 @@ import {
 import { captureVideoSnapshot } from "@/lib/snapshot";
 import { soundFX } from "@/lib/sound";
 import { useLocalMedia } from "@/hooks/useLocalMedia";
+import { useUnoBotController } from "@/hooks/useUnoBotController";
 import { useWebRTCMesh } from "@/hooks/useWebRTCMesh";
 import { BrandLogo } from "@/components/BrandLogo";
 import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
@@ -288,10 +291,28 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     [room]
   );
 
+  const botCount = useMemo(
+    () => playersList.filter((p) => p.isBot).length,
+    [playersList]
+  );
+
+  // Exclude bots from WebRTC Mesh — bots never use cameras or peer connections
   const peerIds = useMemo(
-    () => playersList.filter((p) => p.id !== myId).map((p) => p.id),
+    () =>
+      playersList
+        .filter((p) => p.id !== myId && !p.isBot)
+        .map((p) => p.id),
     [playersList, myId]
   );
+
+  // Isolated Host-only Smart AI Bot turn controller for UNO
+  useUnoBotController({
+    roomCode,
+    activeGame,
+    unoState: gameState.uno,
+    players: room?.players ?? {},
+    isHost,
+  });
 
   // Local Camera & Microphone (always stays live across game switches & snapshots)
   const {
@@ -426,6 +447,15 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     async (targetPlayerId: string) => {
       if (!isHost) return;
       try {
+        if (targetPlayerId.startsWith("bot_")) {
+          await removeUnoBot({
+            roomCode,
+            hostId: myId,
+            botId: targetPlayerId,
+          });
+          showToast("تمت إزالة البوت من الغرفة.");
+          return;
+        }
         await kickPlayer({
           roomCode,
           hostId: myId,
@@ -438,6 +468,20 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     },
     [isHost, roomCode, myId, showToast]
   );
+
+  const handleAddBot = async () => {
+    if (!isHost) return;
+    try {
+      await addUnoBot({ roomCode, hostId: myId });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "تعذر إضافة البوت.");
+    }
+  };
+
+  const handleRemoveBot = async () => {
+    if (!isHost) return;
+    await removeUnoBot({ roomCode, hostId: myId });
+  };
 
   const handleUpdateSettings = async (nextSettings: RoomSettings) => {
     if (!isHost) return;
@@ -1045,6 +1089,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
             roomCode={room.code}
             activeGame={activeGame}
             playerCount={playersList.length}
+            botCount={botCount}
             settings={room.settings}
             isHost={isHost}
             copiedInvite={copiedInvite}
@@ -1052,6 +1097,8 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
             onShareInvite={() => void handleShareInvite()}
             onUpdateSettings={handleUpdateSettings}
             onOpenGameSwitcher={() => setIsGameSwitcherOpen(true)}
+            onAddBot={handleAddBot}
+            onRemoveBot={handleRemoveBot}
             onStartGame={handleStartGame}
           />
         )}
