@@ -1,0 +1,787 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Hand,
+  Home,
+  Loader2,
+  LogOut,
+  Mic,
+  MicOff,
+  RefreshCw,
+  SkipForward,
+  SwitchCamera,
+  Video,
+  VideoOff,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { GAME_NAME, MAX_PLAYERS } from "@/lib/constants";
+import { isFirebaseConfigured } from "@/lib/firebase";
+import {
+  getOrCreatePlayerId,
+  getSavedPlayerName,
+  savePlayerName,
+} from "@/lib/playerIdentity";
+import { PROMPT_CATEGORY_LABELS } from "@/lib/prompts";
+import {
+  activateRound,
+  castVote,
+  claimRound,
+  joinRoom,
+  kickPlayer,
+  leaveRoom,
+  normalizeRoomCode,
+  returnToLobby,
+  skipRound,
+  startGame,
+  startNextRound,
+  subscribeToRoom,
+  updateRoomSettings,
+} from "@/lib/roomService";
+import { captureVideoSnapshot } from "@/lib/snapshot";
+import { soundFX } from "@/lib/sound";
+import { useLocalMedia } from "@/hooks/useLocalMedia";
+import { useWebRTCMesh } from "@/hooks/useWebRTCMesh";
+import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
+import { CameraGrid } from "@/components/room/CameraGrid";
+import { CountdownOverlay } from "@/components/room/CountdownOverlay";
+import { LeaderboardOverlay } from "@/components/room/LeaderboardOverlay";
+import { LobbyControls } from "@/components/room/LobbyControls";
+import { ReviewModal } from "@/components/room/ReviewModal";
+import type { RoomData, RoomPhase, RoomSettings, VoteDecision } from "@/types/game";
+
+const emptySubscribe = () => () => {};
+
+interface GameRoomClientProps {
+  rawCode: string;
+}
+
+export function GameRoomClient({ rawCode }: GameRoomClientProps) {
+  const router = useRouter();
+  const roomCode = normalizeRoomCode(rawCode);
+  const firebaseReady = isFirebaseConfigured();
+
+  const myId = useSyncExternalStore(
+    emptySubscribe,
+    getOrCreatePlayerId,
+    () => ""
+  );
+  const savedName = useSyncExternalStore(
+    emptySubscribe,
+    getSavedPlayerName,
+    () => ""
+  );
+  const [joinNameInput, setJoinNameInput] = useState<string | null>(null);
+  const joinName = joinNameInput ?? savedName;
+
+  const [room, setRoom] = useState<RoomData | null>(null);
+  const [isLoadingRoom, setIsLoadingRoom] = useState(
+    Boolean(firebaseReady && roomCode)
+  );
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [isJoining, setIsJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [isClaiming, setIsClaiming] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isSfxMuted, setIsSfxMuted] = useState(false);
+
+  const localVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const prevPhaseRef = useRef<RoomPhase | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
+
+  // Subscribe to Firestore room document & handle phase transition effects
+  useEffect(() => {
+    if (!firebaseReady || !roomCode) {
+      return;
+    }
+
+    const unsubscribe = subscribeToRoom(
+      roomCode,
+      (data) => {
+        if (data) {
+          const prev = prevPhaseRef.current;
+          const curr = data.phase;
+
+          if (prev && prev !== curr) {
+            if (curr === "reviewing") {
+              soundFX.claimBuzz();
+            } else if (prev === "reviewing" && curr === "active") {
+              soundFX.rejected();
+              if (data.lastRejectedNotice) {
+                showToast(
+                  `❌ تم رفض لقطة ${data.lastRejectedNotice.playerName} — الجولة مستمرة!`
+                );
+              }
+            } else if (curr === "round_result") {
+              if (data.lastRoundOutcome?.reason === "accepted") {
+                soundFX.accepted();
+              } else {
+                soundFX.rejected();
+              }
+            } else if (curr === "finished") {
+              soundFX.victory();
+            }
+          }
+          prevPhaseRef.current = curr;
+        }
+
+        setRoom(data);
+        setRoomError(null);
+        setIsLoadingRoom(false);
+      },
+      (err) => {
+        setRoomError(err.message || "تعذر الاتصال بالغرفة.");
+        setIsLoadingRoom(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [firebaseReady, roomCode, showToast]);
+
+  const isKicked = Boolean(
+    room && myId && room.kickedPlayerIds?.includes(myId)
+  );
+  const isJoined = Boolean(room && myId && room.players[myId] && !isKicked);
+  const isHost = Boolean(room && myId && room.hostId === myId);
+
+  const playersList = useMemo(
+    () => (room ? Object.values(room.players) : []),
+    [room]
+  );
+
+  const peerIds = useMemo(
+    () => playersList.filter((p) => p.id !== myId).map((p) => p.id),
+    [playersList, myId]
+  );
+
+  // Local Camera & Microphone
+  const {
+    localStream,
+    isMicMuted,
+    isCameraOff,
+    facingMode,
+    mediaError,
+    isMediaReady,
+    isSwitchingCamera,
+    toggleMic,
+    toggleCamera,
+    switchCamera,
+    retryMedia,
+  } = useLocalMedia(isJoined);
+
+  // WebRTC Mesh across up to 4 players
+  const {
+    remoteStreams,
+    connectionStates,
+    replaceVideoTrack,
+    reconnectPeer,
+    reconnectAllPeers,
+  } = useWebRTCMesh({
+    roomCode,
+    myId,
+    peerIds,
+    localStream,
+    enabled: isJoined && isMediaReady,
+  });
+
+  const handleLocalVideoRef = useCallback((el: HTMLVideoElement | null) => {
+    localVideoElRef.current = el;
+  }, []);
+
+  const getInviteUrl = useCallback(() => {
+    if (typeof window === "undefined") return "";
+    return `${window.location.origin}/room/${roomCode}`;
+  }, [roomCode]);
+
+  const handleCopyInvite = useCallback(async () => {
+    const url = getInviteUrl();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedInvite(true);
+      showToast("تم نسخ رابط الدعوة!");
+      setTimeout(() => setCopiedInvite(false), 2200);
+    } catch {
+      showToast(`رمز الغرفة: ${roomCode}`);
+    }
+  }, [getInviteUrl, roomCode, showToast]);
+
+  const handleShareInvite = useCallback(async () => {
+    const url = getInviteUrl();
+    if (!url) return;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: GAME_NAME,
+          text: `انضم معي في ${GAME_NAME}! رمز الغرفة: ${roomCode}`,
+          url,
+        });
+        return;
+      } catch {
+        // User cancelled share or unsupported, fallback to copy
+      }
+    }
+    await handleCopyInvite();
+  }, [getInviteUrl, roomCode, handleCopyInvite]);
+
+  const handleJoinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setJoinError(null);
+    const trimmed = joinName.trim();
+    if (!trimmed) {
+      setJoinError("يرجى كتابة اسمك للدخول.");
+      return;
+    }
+
+    setIsJoining(true);
+    try {
+      const id = myId || getOrCreatePlayerId();
+      savePlayerName(trimmed);
+      await joinRoom({
+        roomCode,
+        playerId: id,
+        playerName: trimmed,
+      });
+    } catch (err) {
+      setJoinError(
+        err instanceof Error ? err.message : "تعذر الانضمام إلى الغرفة."
+      );
+    } finally {
+      setIsJoining(false);
+    }
+  };
+
+  const handleSwitchCamera = async () => {
+    const newTrack = await switchCamera();
+    if (newTrack) {
+      await replaceVideoTrack(newTrack);
+    }
+  };
+
+  const handleRetryMedia = async () => {
+    await retryMedia();
+    reconnectAllPeers();
+  };
+
+  const handleToggleSfx = () => {
+    const next = !isSfxMuted;
+    setIsSfxMuted(next);
+    soundFX.setMuted(next);
+  };
+
+  const handleLeaveRoom = async () => {
+    if (myId && isJoined) {
+      try {
+        await leaveRoom({ roomCode, playerId: myId });
+      } catch {
+        // ignore errors on exit
+      }
+    }
+    router.push("/");
+  };
+
+  const handleKickPlayer = async (targetPlayerId: string) => {
+    if (!isHost) return;
+    try {
+      await kickPlayer({
+        roomCode,
+        hostId: myId,
+        targetPlayerId,
+      });
+      showToast("تم طرد اللاعب من الغرفة.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "تعذر طرد اللاعب.");
+    }
+  };
+
+  const handleUpdateSettings = async (nextSettings: RoomSettings) => {
+    if (!isHost) return;
+    await updateRoomSettings({ roomCode, settings: nextSettings });
+  };
+
+  const handleStartGame = async () => {
+    if (!isHost) return;
+    await startGame({ roomCode, hostId: myId });
+  };
+
+  const handleCountdownFinish = useCallback(() => {
+    if (!isHost) return;
+    void activateRound({ roomCode, hostId: myId });
+  }, [isHost, roomCode, myId]);
+
+  const handleClaim = async () => {
+    if (!room || room.phase !== "active" || isClaiming) return;
+    setIsClaiming(true);
+    try {
+      const snapshotDataUrl = captureVideoSnapshot(
+        localVideoElRef.current,
+        facingMode === "user"
+      );
+      const result = await claimRound({
+        roomCode,
+        playerId: myId,
+        snapshotDataUrl,
+      });
+      if (!result.claimed && result.existingClaimant) {
+        showToast(`سبقك ${result.existingClaimant} بلحظة!`);
+      }
+    } catch {
+      showToast("تعذر إرسال الضغط، حاول مجدداً.");
+    } finally {
+      setIsClaiming(false);
+    }
+  };
+
+  const handleVote = async (decision: VoteDecision, forceByHost = false) => {
+    await castVote({
+      roomCode,
+      voterId: myId,
+      decision,
+      forceByHost,
+    });
+  };
+
+  const handleSkipRound = async () => {
+    if (!isHost) return;
+    await skipRound({ roomCode, hostId: myId });
+  };
+
+  const handleNextRound = async () => {
+    if (!isHost) return;
+    await startNextRound({ roomCode, hostId: myId });
+  };
+
+  const handleRematch = async () => {
+    if (!isHost) return;
+    await startGame({ roomCode, hostId: myId });
+  };
+
+  const handleReturnToLobby = async () => {
+    if (!isHost) return;
+    await returnToLobby({ roomCode, hostId: myId });
+  };
+
+  // --- Non-joined / Edge States ---
+
+  if (!firebaseReady) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 px-4">
+        <FirebaseConfigWarning />
+        <Link
+          href="/"
+          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-800 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700"
+        >
+          <Home className="h-4 w-4" />
+          <span>العودة للرئيسية</span>
+        </Link>
+      </main>
+    );
+  }
+
+  if (isLoadingRoom) {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-3 px-4">
+        <Loader2 className="h-10 w-10 animate-spin text-amber-400" />
+        <p className="text-sm font-bold text-slate-300">
+          جاري تحميل الغرفة {roomCode}...
+        </p>
+      </main>
+    );
+  }
+
+  if (roomError || !room) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-500/15 text-rose-400">
+          <AlertCircle className="h-9 w-9" />
+        </div>
+        <h1 className="text-2xl font-black text-white">
+          {roomError ? "خطأ في الاتصال" : "الغرفة غير موجودة"}
+        </h1>
+        <p className="text-sm text-slate-400">
+          {roomError ??
+            `لم نتمكن من العثور على غرفة بالرمز (${roomCode}). ربما انتهت أو تم إغلاقها.`}
+        </p>
+        <Link
+          href="/"
+          className="flex items-center gap-2 rounded-2xl bg-amber-400 px-6 py-3 text-sm font-black text-slate-950 transition hover:bg-amber-300"
+        >
+          <Home className="h-4 w-4" />
+          <span>العودة للصفحة الرئيسية</span>
+        </Link>
+      </main>
+    );
+  }
+
+  if (isKicked) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-500/15 text-rose-400">
+          <AlertCircle className="h-9 w-9" />
+        </div>
+        <h1 className="text-2xl font-black text-white">تم طردك من الغرفة</h1>
+        <p className="text-sm text-slate-400">
+          قام مضيف الغرفة بإزالتك من هذه الجلسة.
+        </p>
+        <Link
+          href="/"
+          className="flex items-center gap-2 rounded-2xl bg-amber-400 px-6 py-3 text-sm font-black text-slate-950 transition hover:bg-amber-300"
+        >
+          <Home className="h-4 w-4" />
+          <span>العودة للصفحة الرئيسية</span>
+        </Link>
+      </main>
+    );
+  }
+
+  if (!isJoined) {
+    const isFull = playersList.length >= MAX_PLAYERS;
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-8">
+        <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl">
+          <div className="mb-5 text-center">
+            <span className="inline-block rounded-full bg-amber-400/15 px-3 py-1 text-xs font-extrabold text-amber-300">
+              {GAME_NAME}
+            </span>
+            <h1 className="mt-2 text-2xl font-black text-white">
+              انضمام إلى الغرفة{" "}
+              <span dir="ltr" className="font-mono text-emerald-300">
+                {room.code}
+              </span>
+            </h1>
+            <p className="mt-1 text-xs font-semibold text-slate-400">
+              اللاعبون الحاليون: {playersList.length} / {MAX_PLAYERS}
+            </p>
+          </div>
+
+          {isFull ? (
+            <div className="space-y-4 text-center">
+              <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm font-bold text-rose-300">
+                عذراً، هذه الغرفة ممتلئة حالياً ({MAX_PLAYERS}/{MAX_PLAYERS}).
+              </p>
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-800 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700"
+              >
+                <Home className="h-4 w-4" />
+                <span>أنشئ غرفتك الخاصة</span>
+              </Link>
+            </div>
+          ) : (
+            <form onSubmit={handleJoinSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="invite-player-name"
+                  className="block text-sm font-bold text-slate-200"
+                >
+                  اختر اسمك
+                </label>
+                <input
+                  id="invite-player-name"
+                  type="text"
+                  maxLength={18}
+                  autoFocus
+                  value={joinName}
+                  onChange={(e) => setJoinNameInput(e.target.value)}
+                  placeholder="مثال: أحمد، نورة..."
+                  className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3.5 text-base font-semibold text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                />
+              </div>
+
+              {joinError && (
+                <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-300">
+                  {joinError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={isJoining}
+                className="w-full rounded-2xl bg-gradient-to-l from-emerald-400 to-teal-500 py-3.5 text-base font-black text-slate-950 shadow-xl transition active:scale-[0.98] disabled:opacity-60"
+              >
+                {isJoining ? "جاري الدخول..." : "دخول وفتح الكاميرا"}
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  // --- Main In-Room Game Interface ---
+
+  const isActiveRound = room.phase === "active";
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-2.5 p-2.5 sm:gap-3 sm:p-4">
+      {/* Top Bar */}
+      <header className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800/90 bg-slate-900/80 px-3 py-2 backdrop-blur-md">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-black text-amber-300 sm:text-base">
+            {GAME_NAME}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleCopyInvite()}
+            className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-slate-200 transition hover:border-amber-400/50"
+          >
+            <span dir="ltr" className="font-mono tracking-wider text-emerald-300">
+              {room.code}
+            </span>
+            {copiedInvite ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 text-slate-400" />
+            )}
+          </button>
+          {room.phase !== "lobby" && (
+            <span className="rounded-xl bg-amber-400/15 px-2.5 py-1 text-xs font-extrabold text-amber-300">
+              جولة {room.currentRound}/{room.settings.totalRounds}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleSfx}
+            title={isSfxMuted ? "تشغيل المؤثرات الصوتية" : "كتم المؤثرات الصوتية"}
+            className="rounded-xl bg-slate-800 p-2 text-slate-200 transition hover:bg-slate-700"
+          >
+            {isSfxMuted ? (
+              <VolumeX className="h-4 w-4 text-slate-400" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-amber-300" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleLeaveRoom()}
+            className="flex items-center gap-1 rounded-xl bg-rose-500/15 px-2.5 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500 hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">خروج</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Media Error Banner */}
+      {mediaError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-200">
+          <span>{mediaError}</span>
+          <button
+            type="button"
+            onClick={() => void handleRetryMedia()}
+            className="flex items-center gap-1 rounded-xl bg-rose-500 px-3 py-1.5 font-bold text-white hover:bg-rose-400"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full border border-amber-400/40 bg-slate-900/95 px-4 py-2 text-xs font-extrabold text-amber-200 shadow-2xl backdrop-blur-md sm:text-sm">
+          {toastMessage}
+        </div>
+      )}
+
+      {/* Active Round Prompt Banner */}
+      {isActiveRound && room.currentPrompt && (
+        <section className="animate-pop-in relative overflow-hidden rounded-2xl border-2 border-amber-400/70 bg-gradient-to-l from-amber-500/20 via-slate-900 to-emerald-500/20 px-4 py-3 text-center shadow-xl shadow-amber-500/10 sm:py-4">
+          <div className="mb-1 flex items-center justify-center gap-2">
+            <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300">
+              {PROMPT_CATEGORY_LABELS[room.currentPrompt.category]}
+            </span>
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => void handleSkipRound()}
+                className="flex items-center gap-1 rounded-full bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-bold text-slate-300 transition hover:bg-slate-700 hover:text-white"
+              >
+                <SkipForward className="h-3 w-3" />
+                <span>تخطي الأمر</span>
+              </button>
+            )}
+          </div>
+          <h2 className="text-xl font-black leading-snug text-white sm:text-3xl">
+            <span className="ml-2">{room.currentPrompt.emoji}</span>
+            {room.currentPrompt.text}
+          </h2>
+        </section>
+      )}
+
+      {/* 2x2 Camera Grid */}
+      <CameraGrid
+        players={playersList}
+        myId={myId}
+        isHostViewer={isHost}
+        localStream={localStream}
+        remoteStreams={remoteStreams}
+        connectionStates={connectionStates}
+        isCameraOff={isCameraOff}
+        facingMode={facingMode}
+        claimantId={room.claim?.playerId ?? null}
+        onLocalVideoRef={handleLocalVideoRef}
+        onKickPlayer={handleKickPlayer}
+        onReconnectPeer={reconnectPeer}
+        onCopyInvite={() => void handleCopyInvite()}
+      />
+
+      {/* Bottom Action Area */}
+      <div className="space-y-2.5">
+        {/* Giant "وصلت! / جبته" Button — ONLY during active round */}
+        {isActiveRound && (
+          <button
+            type="button"
+            disabled={isClaiming}
+            onClick={() => void handleClaim()}
+            className="animate-pulse-glow flex w-full items-center justify-center gap-3 rounded-3xl bg-gradient-to-l from-emerald-400 via-emerald-500 to-teal-400 py-5 text-2xl font-black text-slate-950 shadow-2xl shadow-emerald-500/30 transition active:scale-[0.97] disabled:opacity-65 sm:py-6 sm:text-3xl"
+          >
+            <Hand className="h-8 w-8 stroke-[2.75]" />
+            <span>{isClaiming ? "جاري التثبيت..." : "وصلت! / جبته 🎯"}</span>
+          </button>
+        )}
+
+        {/* Lobby Controls */}
+        {room.phase === "lobby" && (
+          <LobbyControls
+            roomCode={room.code}
+            playerCount={playersList.length}
+            settings={room.settings}
+            isHost={isHost}
+            copiedInvite={copiedInvite}
+            onCopyInvite={() => void handleCopyInvite()}
+            onShareInvite={() => void handleShareInvite()}
+            onUpdateSettings={handleUpdateSettings}
+            onStartGame={handleStartGame}
+          />
+        )}
+
+        {/* Compact Camera & Mic Controls Dock */}
+        <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/75 px-3 py-2 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={toggleMic}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              isMicMuted
+                ? "bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
+                : "bg-slate-800 text-slate-100 hover:bg-slate-700"
+            }`}
+          >
+            {isMicMuted ? (
+              <>
+                <MicOff className="h-4 w-4" />
+                <span>المايك مكتوم</span>
+              </>
+            ) : (
+              <>
+                <Mic className="h-4 w-4 text-emerald-400" />
+                <span>المايك يعمل</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleCamera}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              isCameraOff
+                ? "bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
+                : "bg-slate-800 text-slate-100 hover:bg-slate-700"
+            }`}
+          >
+            {isCameraOff ? (
+              <>
+                <VideoOff className="h-4 w-4" />
+                <span>الكاميرا مغلقة</span>
+              </>
+            ) : (
+              <>
+                <Video className="h-4 w-4 text-amber-300" />
+                <span>الكاميرا تعمل</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={isSwitchingCamera}
+            onClick={() => void handleSwitchCamera()}
+            className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-100 transition hover:bg-slate-700 disabled:opacity-50"
+          >
+            <SwitchCamera className="h-4 w-4 text-sky-400" />
+            <span>
+              {isSwitchingCamera
+                ? "جاري التبديل..."
+                : facingMode === "user"
+                ? "كاميرا خلفية"
+                : "كاميرا أمامية"}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Phase Overlays */}
+      {room.phase === "countdown" && (
+        <CountdownOverlay
+          roundNumber={room.currentRound}
+          totalRounds={room.settings.totalRounds}
+          countdownStartedAt={room.countdownStartedAt}
+          isHost={isHost}
+          onFinishAsHost={handleCountdownFinish}
+        />
+      )}
+
+      {room.phase === "reviewing" && room.claim && (
+        <ReviewModal
+          claim={room.claim}
+          prompt={room.currentPrompt}
+          players={room.players}
+          myId={myId}
+          isHost={isHost}
+          onVote={handleVote}
+        />
+      )}
+
+      {(room.phase === "round_result" || room.phase === "finished") && (
+        <LeaderboardOverlay
+          mode={room.phase}
+          players={playersList}
+          currentRound={room.currentRound}
+          totalRounds={room.settings.totalRounds}
+          lastOutcome={room.lastRoundOutcome}
+          isHost={isHost}
+          onNextRound={handleNextRound}
+          onRematch={handleRematch}
+          onReturnToLobby={handleReturnToLobby}
+        />
+      )}
+    </div>
+  );
+}
