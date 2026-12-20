@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  Camera,
   Crown,
   Loader2,
   RefreshCw,
@@ -22,6 +23,7 @@ interface VideoTileProps {
   facingMode?: FacingMode;
   connectionState?: RTCPeerConnectionState;
   isClaimant?: boolean;
+  flashNonce?: number;
   onLocalVideoRef?: (el: HTMLVideoElement | null) => void;
   onKick?: (playerId: string) => void;
   onReconnect?: (playerId: string) => void;
@@ -36,6 +38,7 @@ export function VideoTile({
   facingMode = "user",
   connectionState,
   isClaimant = false,
+  flashNonce = 0,
   onLocalVideoRef,
   onKick,
   onReconnect,
@@ -88,13 +91,13 @@ export function VideoTile({
 
   return (
     <div
-      className={`relative flex h-full min-h-[155px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-900/90 transition-all sm:min-h-[210px] ${
+      className={`relative flex h-full min-h-[155px] w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-[var(--tile-bg)] transition-all sm:min-h-[210px] ${
         isClaimant
-          ? "border-amber-400 ring-4 ring-amber-400/35"
-          : "border-slate-800"
+          ? "border-[var(--accent-mid)] ring-4 ring-[var(--accent-glow)]"
+          : "border-[var(--tile-border)]"
       }`}
     >
-      {/* Video Element */}
+      {/* Always-live Video Element (never frozen during snapshot review) */}
       <video
         ref={videoRef}
         autoPlay
@@ -105,9 +108,27 @@ export function VideoTile({
         } ${hasLiveVideo ? "opacity-100" : "opacity-0"}`}
       />
 
+      {/* Camera Shutter Flash Effect on Snapshot Capture */}
+      {flashNonce > 0 && (
+        <div
+          key={`flash-${flashNonce}`}
+          className="animate-shutter-flash pointer-events-none absolute inset-0 z-20 bg-white"
+        />
+      )}
+
+      {/* Claimant Viewfinder Corners Highlight */}
+      {isClaimant && (
+        <div className="pointer-events-none absolute inset-2 z-10">
+          <span className="absolute right-0 top-0 h-5 w-5 rounded-tr-lg border-r-[3px] border-t-[3px] border-[var(--accent-mid)]" />
+          <span className="absolute left-0 top-0 h-5 w-5 rounded-tl-lg border-l-[3px] border-t-[3px] border-[var(--accent-mid)]" />
+          <span className="absolute bottom-0 right-0 h-5 w-5 rounded-br-lg border-b-[3px] border-r-[3px] border-[var(--accent-mid)]" />
+          <span className="absolute bottom-0 left-0 h-5 w-5 rounded-bl-lg border-b-[3px] border-l-[3px] border-[var(--accent-mid)]" />
+        </div>
+      )}
+
       {/* Placeholder when video is off or connecting */}
       {!hasLiveVideo && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/95 p-3 text-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[var(--tile-bg)] p-3 text-center">
           <div
             className="flex h-12 w-12 items-center justify-center rounded-full text-xl font-black text-slate-950 shadow-lg sm:h-14 sm:w-14"
             style={{ backgroundColor: player.avatarColor }}
@@ -115,18 +136,18 @@ export function VideoTile({
             {player.name.slice(0, 1)}
           </div>
           {isLocal && isCameraOff ? (
-            <span className="flex items-center gap-1 text-xs font-semibold text-slate-400">
+            <span className="flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)]">
               <VideoOff className="h-3.5 w-3.5" />
               الكاميرا مغلقة
             </span>
           ) : isConnecting ? (
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" />
               جاري ربط البث...
             </span>
           ) : isFailed ? (
             <div className="flex flex-col items-center gap-1.5">
-              <span className="flex items-center gap-1 text-xs font-semibold text-rose-300">
+              <span className="flex items-center gap-1 text-xs font-semibold text-rose-500">
                 <WifiOff className="h-3.5 w-3.5" />
                 انقطع الاتصال
               </span>
@@ -134,7 +155,7 @@ export function VideoTile({
                 <button
                   type="button"
                   onClick={() => onReconnect(player.id)}
-                  className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-slate-700"
+                  className="flex items-center gap-1 rounded-lg bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent-text)] hover:bg-[var(--bg-control-hover)]"
                 >
                   <RefreshCw className="h-3 w-3" />
                   إعادة الربط
@@ -142,23 +163,23 @@ export function VideoTile({
               )}
             </div>
           ) : (
-            <span className="text-xs font-medium text-slate-400">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
               بانتظار الكاميرا
             </span>
           )}
         </div>
       )}
 
-      {/* Top Gradient Overlay */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/75 to-transparent" />
+      {/* Top Gradient Overlay for readable camera badges in both dark & light modes */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-slate-950/75 to-transparent" />
 
       {/* Top Right: Name + Host Badge */}
-      <div className="absolute right-2 top-2 flex max-w-[66%] items-center gap-1.5 rounded-full bg-slate-950/75 px-2.5 py-1 backdrop-blur-sm">
+      <div className="absolute right-2 top-2 z-10 flex max-w-[66%] items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-white backdrop-blur-sm">
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
           style={{ backgroundColor: player.avatarColor }}
         />
-        <span className="truncate text-xs font-bold text-white sm:text-sm">
+        <span className="truncate text-xs font-bold sm:text-sm">
           {player.name}
           {isLocal ? " (أنت)" : ""}
         </span>
@@ -171,14 +192,14 @@ export function VideoTile({
       </div>
 
       {/* Top Left: Score Pill */}
-      <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-black text-amber-300 backdrop-blur-sm">
+      <div className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded-full bg-slate-950/80 px-2.5 py-1 text-xs font-black text-amber-300 backdrop-blur-sm">
         <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
         <span>{player.score}</span>
       </div>
 
       {/* Bottom Left: Host Kick Button (2-step confirm) */}
       {canKick && (
-        <div className="absolute bottom-2 left-2">
+        <div className="absolute bottom-2 left-2 z-10">
           {confirmKick ? (
             <button
               type="button"
@@ -205,10 +226,11 @@ export function VideoTile({
         </div>
       )}
 
-      {/* Claimant Badge */}
+      {/* Claimant Snapshot Badge */}
       {isClaimant && (
-        <div className="absolute bottom-2 right-2 rounded-xl bg-amber-400 px-2.5 py-1 text-xs font-black text-slate-950 shadow-lg">
-          ضغط وصلت! 🎯
+        <div className="bg-theme-gradient absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-black text-[var(--accent-fg)] shadow-lg">
+          <Camera className="h-3.5 w-3.5" />
+          <span>تم التقاط اللقطة</span>
         </div>
       )}
     </div>

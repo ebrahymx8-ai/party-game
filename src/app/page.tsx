@@ -29,6 +29,7 @@ import {
 } from "@/lib/roomService";
 import { BrandLogo } from "@/components/BrandLogo";
 import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import type { RejectBehavior } from "@/types/game";
 
 const emptySubscribe = () => () => {};
@@ -111,20 +112,26 @@ export default function HomePage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-8 sm:py-12">
-      <div className="space-y-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-6 sm:py-10">
+      <div className="space-y-5">
+        {/* Theme & Mode Selector */}
+        <ThemeSwitcher variant="full" />
+
         {/* Hero */}
         <header className="flex flex-col items-center space-y-3 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-yellow-400/35 bg-yellow-400/10 px-4 py-1.5 text-xs font-bold text-yellow-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft-bg)] px-4 py-1.5 text-xs font-bold text-[var(--accent-text)]">
             <Sparkles className="h-4 w-4" />
             <span>أونلاين بالكاميرا • حتى {MAX_PLAYERS} لاعبين</span>
           </div>
 
           <BrandLogo size="lg" showTagline asHeading />
 
-          <p className="mx-auto max-w-md text-sm leading-relaxed text-slate-300 sm:text-base">
+          <p className="mx-auto max-w-md text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
             ثبّت جوالك، افتح الكاميرا مع أصدقائك، واركض تجيب المطلوب قبل الكل!
-            أول من يضغط <span className="font-bold text-yellow-300">وصلت!</span>{" "}
+            أول من يضغط{" "}
+            <span className="font-extrabold text-[var(--accent-text)]">
+              جِبْتها! وصلت!
+            </span>{" "}
             تُلتقط صورته للفوز بالنقطة.
           </p>
         </header>
@@ -132,12 +139,12 @@ export default function HomePage() {
         <FirebaseConfigWarning />
 
         {/* Main Card */}
-        <section className="rounded-3xl border border-slate-800 bg-slate-900/80 p-5 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-6">
+        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl shadow-black/20 backdrop-blur-md sm:p-6">
           {/* Player Name Input */}
           <div className="mb-5 space-y-2">
             <label
               htmlFor="player-name"
-              className="block text-sm font-bold text-slate-200"
+              className="block text-sm font-bold text-[var(--text-primary)]"
             >
               اسمك في اللعبة
             </label>
@@ -148,22 +155,22 @@ export default function HomePage() {
               value={playerName}
               onChange={(e) => setNameInput(e.target.value)}
               placeholder="مثال: إبراهيم، سارة، فهد..."
-              className="w-full rounded-2xl border border-slate-700 bg-slate-950/80 px-4 py-3.5 text-base font-semibold text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-3.5 text-base font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-mid)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
             />
           </div>
 
           {/* Mode Tabs */}
-          <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-slate-950/80 p-1.5">
+          <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1.5">
             <button
               type="button"
               onClick={() => {
                 setActiveTab("create");
                 setError(null);
               }}
-              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition ${
+              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition ${
                 activeTab === "create"
-                  ? "bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-theme-gradient text-[var(--accent-fg)] shadow-theme-glow"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
               <PlusCircle className="h-4 w-4" />
@@ -175,10 +182,10 @@ export default function HomePage() {
                 setActiveTab("join");
                 setError(null);
               }}
-              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition ${
+              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition ${
                 activeTab === "join"
-                  ? "bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-theme-gradient text-[var(--accent-fg)] shadow-theme-glow"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
               <LogIn className="h-4 w-4" />
@@ -190,7 +197,7 @@ export default function HomePage() {
             <form onSubmit={handleCreateRoom} className="space-y-4">
               {/* Rounds selector */}
               <div className="space-y-2">
-                <span className="block text-xs font-bold text-slate-400">
+                <span className="block text-xs font-bold text-[var(--text-muted)]">
                   عدد الجولات
                 </span>
                 <div className="grid grid-cols-3 gap-2">
@@ -201,8 +208,8 @@ export default function HomePage() {
                       onClick={() => setTotalRounds(count)}
                       className={`rounded-xl border py-2.5 text-sm font-extrabold transition ${
                         totalRounds === count
-                          ? "border-amber-400 bg-amber-400/15 text-amber-300"
-                          : "border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                          ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
                       }`}
                     >
                       {count} جولات
@@ -213,7 +220,7 @@ export default function HomePage() {
 
               {/* On Reject setting */}
               <div className="space-y-2">
-                <span className="block text-xs font-bold text-slate-400">
+                <span className="block text-xs font-bold text-[var(--text-muted)]">
                   عند رفض لقطة اللاعب
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -222,8 +229,8 @@ export default function HomePage() {
                     onClick={() => setOnRejectBehavior("resume")}
                     className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                       onRejectBehavior === "resume"
-                        ? "border-emerald-400 bg-emerald-400/15 text-emerald-300"
-                        : "border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700"
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
                     }`}
                   >
                     استئناف نفس الجولة
@@ -233,8 +240,8 @@ export default function HomePage() {
                     onClick={() => setOnRejectBehavior("next_round")}
                     className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                       onRejectBehavior === "next_round"
-                        ? "border-emerald-400 bg-emerald-400/15 text-emerald-300"
-                        : "border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700"
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
                     }`}
                   >
                     الانتقال للأمر التالي
@@ -243,7 +250,7 @@ export default function HomePage() {
               </div>
 
               {error && (
-                <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-sm font-semibold text-rose-300">
+                <p className="rounded-xl border border-rose-500/40 bg-rose-500/12 px-3.5 py-2.5 text-sm font-semibold text-rose-500">
                   {error}
                 </p>
               )}
@@ -251,10 +258,12 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-yellow-300 via-amber-400 to-orange-500 py-4 text-lg font-black text-slate-950 shadow-xl shadow-yellow-500/20 transition active:scale-[0.98] disabled:opacity-60"
+                className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
               >
                 <Flame className="h-5 w-5" />
-                <span>{isSubmitting ? "جاري إنشاء الغرفة..." : "أنشئ غرفة وابدأ"}</span>
+                <span>
+                  {isSubmitting ? "جاري إنشاء الغرفة..." : "أنشئ غرفة وابدأ"}
+                </span>
               </button>
             </form>
           ) : (
@@ -262,7 +271,7 @@ export default function HomePage() {
               <div className="space-y-2">
                 <label
                   htmlFor="room-code"
-                  className="block text-xs font-bold text-slate-400"
+                  className="block text-xs font-bold text-[var(--text-muted)]"
                 >
                   رمز الغرفة (5 أحرف أو أرقام)
                 </label>
@@ -276,12 +285,12 @@ export default function HomePage() {
                     setRoomCode(normalizeRoomCode(e.target.value))
                   }
                   placeholder="ABC23"
-                  className="w-full rounded-2xl border border-slate-700 bg-slate-950/80 px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.25em] text-emerald-300 placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-3.5 text-center font-mono text-2xl font-black tracking-[0.25em] text-[var(--accent-text)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-mid)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
                 />
               </div>
 
               {error && (
-                <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-sm font-semibold text-rose-300">
+                <p className="rounded-xl border border-rose-500/40 bg-rose-500/12 px-3.5 py-2.5 text-sm font-semibold text-rose-500">
                   {error}
                 </p>
               )}
@@ -289,7 +298,7 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-emerald-400 to-teal-500 py-4 text-lg font-black text-slate-950 shadow-xl shadow-emerald-500/20 transition active:scale-[0.98] disabled:opacity-60"
+                className="bg-theme-gradient shadow-theme-glow flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
               >
                 <LogIn className="h-5 w-5" />
                 <span>{isSubmitting ? "جاري الدخول..." : "دخول الغرفة"}</span>
@@ -300,30 +309,36 @@ export default function HomePage() {
 
         {/* Quick How-To Strip */}
         <section className="grid grid-cols-3 gap-2.5 text-center">
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-3">
-            <Camera className="mx-auto mb-1.5 h-5 w-5 text-amber-400" />
-            <p className="text-xs font-bold text-slate-200">1. افتح الكاميرا</p>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <Camera className="mx-auto mb-1.5 h-5 w-5 text-[var(--accent-text)]" />
+            <p className="text-xs font-bold text-[var(--text-primary)]">
+              1. افتح الكاميرا
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
               بث مباشر حتى 4 لاعبين
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-3">
-            <Zap className="mx-auto mb-1.5 h-5 w-5 text-emerald-400" />
-            <p className="text-xs font-bold text-slate-200">2. اركض وجيبه</p>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <Zap className="mx-auto mb-1.5 h-5 w-5 text-[var(--accent-text)]" />
+            <p className="text-xs font-bold text-[var(--text-primary)]">
+              2. اركض وجيبه
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
               أكثر من 50 تحدي سريع
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-3">
-            <Trophy className="mx-auto mb-1.5 h-5 w-5 text-pink-400" />
-            <p className="text-xs font-bold text-slate-200">3. اضغط وصلت!</p>
-            <p className="mt-0.5 text-[11px] text-slate-400">
-              تُثبّت لقطتك وتأخذ النقطة
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <Trophy className="mx-auto mb-1.5 h-5 w-5 text-[var(--accent-text)]" />
+            <p className="text-xs font-bold text-[var(--text-primary)]">
+              3. اضغط جِبْتها!
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+              لقطة فورية ومراجعة VAR
             </p>
           </div>
         </section>
 
-        <footer className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
+        <footer className="flex items-center justify-center gap-1.5 text-xs text-[var(--text-muted)]">
           <Users className="h-3.5 w-3.5" />
           <span>مُصمم للهواتف والكمبيوتر • شارك رابط الغرفة وابدأ فوراً</span>
         </footer>

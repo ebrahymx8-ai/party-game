@@ -39,6 +39,7 @@ export interface RoundClaim {
   snapshotDataUrl: string;
   claimedAt: number;
   votes: Record<string, VoteDecision>;
+  varRequestedBy?: string | null;
 }
 
 export interface RejectedNotice {

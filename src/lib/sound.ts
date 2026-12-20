@@ -59,6 +59,11 @@ class SoundEffects {
     this.playTone(1046.5, 240, "triangle", 0.22, 110);
   }
 
+  shutterClick() {
+    this.playTone(1320, 45, "triangle", 0.16, 0);
+    this.playTone(880, 70, "sine", 0.12, 35);
+  }
+
   claimBuzz() {
     this.playTone(660, 120, "square", 0.12, 0);
     this.playTone(880, 200, "square", 0.14, 100);

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cairo } from "next/font/google";
 import { GAME_NAME } from "@/lib/constants";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const cairo = Cairo({
@@ -37,7 +38,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  themeColor: "#0b1120",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0b1120" },
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+  ],
 };
 
 export default function RootLayout({
@@ -46,8 +50,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ar" dir="rtl" className={cairo.variable}>
-      <body className="min-h-dvh bg-[#0b1120] text-slate-100 font-sans antialiased selection:bg-yellow-400 selection:text-slate-950">
+    <html
+      lang="ar"
+      dir="rtl"
+      data-theme="default"
+      data-mode="dark"
+      suppressHydrationWarning
+      className={cairo.variable}
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: THEME_INIT_SCRIPT,
+          }}
+        />
+      </head>
+      <body className="min-h-dvh font-sans antialiased">
         {children}
       </body>
     </html>

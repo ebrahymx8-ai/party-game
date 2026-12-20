@@ -29,8 +29,8 @@ export function BrandMark({ className = "h-10 w-10" }: BrandMarkProps) {
           y2="60"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#111827" />
-          <stop offset="100%" stopColor="#090d1a" />
+          <stop offset="0%" style={{ stopColor: "var(--logo-bg-from)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--logo-bg-to)" }} />
         </linearGradient>
         <linearGradient
           id={frameId}
@@ -40,9 +40,9 @@ export function BrandMark({ className = "h-10 w-10" }: BrandMarkProps) {
           y2="52"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#fde047" />
-          <stop offset="55%" stopColor="#facc15" />
-          <stop offset="100%" stopColor="#f97316" />
+          <stop offset="0%" style={{ stopColor: "var(--accent-from)" }} />
+          <stop offset="55%" style={{ stopColor: "var(--accent-mid)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--accent-to)" }} />
         </linearGradient>
         <linearGradient
           id={boltId}
@@ -52,13 +52,19 @@ export function BrandMark({ className = "h-10 w-10" }: BrandMarkProps) {
           y2="46"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#fef08a" />
-          <stop offset="45%" stopColor="#facc15" />
-          <stop offset="100%" stopColor="#f97316" />
+          <stop offset="0%" style={{ stopColor: "var(--accent-from)" }} />
+          <stop offset="50%" style={{ stopColor: "var(--accent-mid)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--accent-to)" }} />
         </linearGradient>
         <radialGradient id={glowId} cx="50%" cy="50%" r="42%">
-          <stop offset="0%" stopColor="#facc15" stopOpacity="0.3" />
-          <stop offset="100%" stopColor="#facc15" stopOpacity="0" />
+          <stop
+            offset="0%"
+            style={{ stopColor: "var(--accent-mid)", stopOpacity: 0.3 }}
+          />
+          <stop
+            offset="100%"
+            style={{ stopColor: "var(--accent-mid)", stopOpacity: 0 }}
+          />
         </radialGradient>
       </defs>
 
@@ -70,7 +76,7 @@ export function BrandMark({ className = "h-10 w-10" }: BrandMarkProps) {
         height="60"
         rx="16"
         fill={`url(#${bgId})`}
-        stroke="#1e293b"
+        style={{ stroke: "var(--logo-stroke)" }}
         strokeWidth="2"
       />
 
@@ -80,8 +86,8 @@ export function BrandMark({ className = "h-10 w-10" }: BrandMarkProps) {
       {/* Subtle 2x2 Camera Grid Reference */}
       <path
         d="M32 14V20M32 44V50M14 32H20M44 32H50"
-        stroke="#facc15"
-        strokeOpacity="0.24"
+        style={{ stroke: "var(--accent-mid)" }}
+        strokeOpacity="0.26"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
@@ -167,24 +173,26 @@ export function BrandLogo({
       className={`inline-flex items-center ${styles.gap} ${className}`}
     >
       <BrandMark
-        className={`${styles.mark} shrink-0 drop-shadow-[0_4px_14px_rgba(250,204,21,0.28)]`}
+        className={`${styles.mark} shrink-0 drop-shadow-[0_4px_14px_var(--accent-glow)]`}
       />
       <div className="flex flex-col text-right leading-none">
         {asHeading ? (
           <h1
-            className={`${styles.title} bg-gradient-to-l from-yellow-200 via-yellow-400 to-orange-400 bg-clip-text font-black tracking-tight text-transparent`}
+            className={`${styles.title} text-theme-gradient font-black tracking-tight`}
           >
             {GAME_NAME}
           </h1>
         ) : (
           <span
-            className={`${styles.title} bg-gradient-to-l from-yellow-200 via-yellow-400 to-orange-400 bg-clip-text font-black tracking-tight text-transparent`}
+            className={`${styles.title} text-theme-gradient font-black tracking-tight`}
           >
             {GAME_NAME}
           </span>
         )}
         {showTagline && (
-          <span className={`${styles.tagline} mt-1 font-bold text-slate-400`}>
+          <span
+            className={`${styles.tagline} mt-1 font-bold text-[var(--text-muted)]`}
+          >
             تحدي السرعة بالكاميرا
           </span>
         )}

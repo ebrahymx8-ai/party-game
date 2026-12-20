@@ -415,12 +415,38 @@ export async function claimRound(params: {
         snapshotDataUrl: params.snapshotDataUrl,
         claimedAt: now,
         votes: {},
+        varRequestedBy: null,
       },
       lastRejectedNotice: null,
       updatedAt: now,
     });
 
     return { claimed: true };
+  });
+}
+
+export async function requestVarReview(params: {
+  roomCode: string;
+  playerId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(roomRef);
+    if (!snap.exists()) return;
+
+    const room = snap.data() as RoomData;
+    const player = room.players[params.playerId];
+    if (!player || room.phase !== "reviewing" || !room.claim) return;
+
+    tx.update(roomRef, {
+      claim: {
+        ...room.claim,
+        varRequestedBy: player.name,
+      },
+      updatedAt: Date.now(),
+    });
   });
 }
 

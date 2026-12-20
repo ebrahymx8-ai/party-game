@@ -16,6 +16,8 @@ interface CameraGridProps {
   isCameraOff: boolean;
   facingMode: FacingMode;
   claimantId?: string | null;
+  flashedPlayerId?: string | null;
+  flashNonce?: number;
   onLocalVideoRef: (el: HTMLVideoElement | null) => void;
   onKickPlayer: (playerId: string) => void;
   onReconnectPeer: (playerId: string) => void;
@@ -32,6 +34,8 @@ export function CameraGrid({
   isCameraOff,
   facingMode,
   claimantId,
+  flashedPlayerId,
+  flashNonce = 0,
   onLocalVideoRef,
   onKickPlayer,
   onReconnectPeer,
@@ -61,6 +65,7 @@ export function CameraGrid({
             facingMode={isLocal ? facingMode : "user"}
             connectionState={connectionStates[player.id]}
             isClaimant={claimantId === player.id}
+            flashNonce={flashedPlayerId === player.id ? flashNonce : 0}
             onLocalVideoRef={isLocal ? onLocalVideoRef : undefined}
             onKick={onKickPlayer}
             onReconnect={onReconnectPeer}
@@ -73,15 +78,15 @@ export function CameraGrid({
           key={`empty-slot-${idx}`}
           type="button"
           onClick={onCopyInvite}
-          className="group flex h-full min-h-[155px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700/80 bg-slate-900/40 p-3 text-center transition hover:border-amber-400/50 hover:bg-slate-900/70 sm:min-h-[210px]"
+          className="group flex h-full min-h-[155px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--tile-border)] bg-[var(--tile-empty-bg)] p-3 text-center transition hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface)] sm:min-h-[210px]"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-800/80 text-slate-400 transition group-hover:bg-amber-400/15 group-hover:text-amber-300">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-muted)] transition group-hover:bg-[var(--accent-soft-bg)] group-hover:text-[var(--accent-text)]">
             <UserPlus className="h-5 w-5" />
           </div>
-          <p className="text-xs font-bold text-slate-400 group-hover:text-slate-200">
+          <p className="text-xs font-bold text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">
             مقعد متاح
           </p>
-          <span className="text-[11px] text-slate-500 group-hover:text-amber-300">
+          <span className="text-[11px] text-[var(--text-muted)] group-hover:text-[var(--accent-text)]">
             اضغط لنسخ رابط الدعوة
           </span>
         </button>

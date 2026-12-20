@@ -58,8 +58,8 @@ export function CountdownOverlay({
   }, [countdownStartedAt, isHost, onFinishAsHost]);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
-      <div className="mb-4 rounded-full border border-amber-400/40 bg-amber-400/15 px-5 py-1.5 text-sm font-extrabold text-amber-300">
+    <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[var(--overlay-backdrop)] px-4 backdrop-blur-sm">
+      <div className="mb-4 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-solid)] px-5 py-1.5 text-sm font-extrabold text-[var(--accent-text)] shadow-lg">
         الجولة {roundNumber} من {totalRounds} • استعدوا!
       </div>
 
@@ -68,17 +68,17 @@ export function CountdownOverlay({
         className="animate-pop-in flex flex-col items-center justify-center text-center"
       >
         {step > 0 ? (
-          <span className="bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-[8rem] font-black leading-none text-transparent drop-shadow-[0_10px_30px_rgba(245,158,11,0.45)] sm:text-[10rem]">
+          <span className="text-theme-gradient text-[8rem] font-black leading-none drop-shadow-[0_10px_30px_var(--accent-glow)] sm:text-[10rem]">
             {step}
           </span>
         ) : (
-          <span className="bg-gradient-to-l from-emerald-300 via-emerald-400 to-teal-300 bg-clip-text text-6xl font-black tracking-tight text-transparent drop-shadow-[0_10px_30px_rgba(16,185,129,0.5)] sm:text-8xl">
+          <span className="text-theme-gradient text-6xl font-black tracking-tight drop-shadow-[0_10px_30px_var(--accent-glow)] sm:text-8xl">
             انطلق! 🚀
           </span>
         )}
       </div>
 
-      <p className="mt-6 text-sm font-semibold text-slate-300">
+      <p className="mt-6 rounded-full bg-slate-950/65 px-4 py-1.5 text-sm font-bold text-white">
         راقب الشاشة واستعد للركض!
       </p>
     </div>

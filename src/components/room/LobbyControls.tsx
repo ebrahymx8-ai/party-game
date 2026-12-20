@@ -50,19 +50,21 @@ export function LobbyControls({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/85 p-3.5 backdrop-blur-md sm:p-4">
+    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 backdrop-blur-md sm:p-4">
       <div className="flex flex-col gap-3">
         {/* Invite Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/70 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-400">رمز الغرفة:</span>
+            <span className="text-xs font-bold text-[var(--text-muted)]">
+              رمز الغرفة:
+            </span>
             <span
               dir="ltr"
-              className="font-mono text-base font-black tracking-widest text-amber-300"
+              className="font-mono text-base font-black tracking-widest text-[var(--accent-text)]"
             >
               {roomCode}
             </span>
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-300">
+            <span className="rounded-full bg-[var(--bg-control)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
               {playerCount}/{MAX_PLAYERS} لاعبين
             </span>
           </div>
@@ -71,16 +73,16 @@ export function LobbyControls({
             <button
               type="button"
               onClick={onCopyInvite}
-              className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-100 transition hover:bg-slate-700"
+              className="flex items-center gap-1.5 rounded-xl bg-[var(--bg-control)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)]"
             >
               {copiedInvite ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="text-emerald-300">تم النسخ!</span>
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  <span className="text-emerald-500">تم النسخ!</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5 text-amber-300" />
+                  <Copy className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                   <span>نسخ الرابط</span>
                 </>
               )}
@@ -89,9 +91,9 @@ export function LobbyControls({
               type="button"
               onClick={onShareInvite}
               title="مشاركة الرابط"
-              className="flex items-center gap-1 rounded-xl bg-slate-800 p-1.5 text-slate-200 transition hover:bg-slate-700"
+              className="flex items-center gap-1 rounded-xl bg-[var(--bg-control)] p-1.5 text-[var(--text-primary)] transition hover:bg-[var(--bg-control-hover)]"
             >
-              <Share2 className="h-4 w-4 text-emerald-400" />
+              <Share2 className="h-4 w-4 text-[var(--accent-text)]" />
             </button>
           </div>
         </div>
@@ -100,7 +102,7 @@ export function LobbyControls({
         {isHost ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 rounded-xl bg-slate-950/70 p-1">
+              <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
                 {ROUND_OPTIONS.map((count) => (
                   <button
                     key={count}
@@ -108,8 +110,8 @@ export function LobbyControls({
                     onClick={() => handleRoundsChange(count)}
                     className={`rounded-lg px-2.5 py-1 text-xs font-extrabold transition ${
                       settings.totalRounds === count
-                        ? "bg-amber-400 text-slate-950"
-                        : "text-slate-400 hover:text-white"
+                        ? "bg-theme-gradient text-[var(--accent-fg)] shadow-sm"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {count} جولات
@@ -117,14 +119,14 @@ export function LobbyControls({
                 ))}
               </div>
 
-              <div className="flex items-center gap-1 rounded-xl bg-slate-950/70 p-1">
+              <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
                 <button
                   type="button"
                   onClick={() => handleRejectBehaviorChange("resume")}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                     settings.onRejectBehavior === "resume"
-                      ? "bg-emerald-500/25 text-emerald-300"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   عند الرفض: استئناف
@@ -134,8 +136,8 @@ export function LobbyControls({
                   onClick={() => handleRejectBehaviorChange("next_round")}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                     settings.onRejectBehavior === "next_round"
-                      ? "bg-emerald-500/25 text-emerald-300"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   عند الرفض: أمر جديد
@@ -147,18 +149,18 @@ export function LobbyControls({
               type="button"
               disabled={isStarting}
               onClick={() => void handleStart()}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 to-orange-500 px-6 py-3.5 text-base font-black text-slate-950 shadow-xl shadow-amber-500/20 transition active:scale-[0.98] disabled:opacity-60"
+              className="bg-theme-gradient shadow-theme-glow flex items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-base font-black text-[var(--accent-fg)] transition active:scale-[0.98] disabled:opacity-60"
             >
-              <Play className="h-5 w-5 fill-slate-950" />
+              <Play className="h-5 w-5 fill-current" />
               <span>{isStarting ? "جاري البدء..." : "بدء اللعبة"}</span>
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-            <span className="font-bold text-amber-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+            <span className="font-bold text-[var(--accent-text)]">
               بانتظار المضيف لبدء اللعبة...
             </span>
-            <span className="text-slate-400">
+            <span className="text-[var(--text-muted)]">
               {settings.totalRounds} جولات • عند الرفض:{" "}
               {settings.onRejectBehavior === "resume"
                 ? "تستأنف الجولة"
