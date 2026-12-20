@@ -186,6 +186,18 @@ export interface UnoRules {
   openWeaponStacking: boolean;
 }
 
+export interface UnoActionEvent {
+  id: string;
+  type: "play" | "draw" | "catch_uno";
+  actorId: string;
+  card?: UnoCard;
+  drawCount?: number;
+  skippedPlayerId?: string | null;
+  reversed?: boolean;
+  colorChanged?: boolean;
+  stackedDraw?: boolean;
+}
+
 export interface UnoState {
   phase: UnoPhase;
   roundNumber: number;
@@ -202,6 +214,7 @@ export interface UnoState {
   unoVulnerablePlayerId: string | null;
   unoSafePlayerIds: string[];
   lastActionText: string | null;
+  lastEvent?: UnoActionEvent | null;
   winnerId: string | null;
   winnerName: string | null;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Flame,
@@ -19,6 +19,11 @@ import {
 } from "@/lib/unoEngine";
 import type { FacingMode } from "@/hooks/useLocalMedia";
 import type { Player, UnoCard, UnoColor, UnoState } from "@/types/game";
+import {
+  UnoAnimationsOverlay,
+  type TabletopSeatKey,
+  type UnoAnimationAnchors,
+} from "@/components/room/UnoAnimationsOverlay";
 import {
   JibhaCardBack,
   OpponentCardFan,
@@ -171,6 +176,19 @@ export function UnoTabletop({
   const [isBusy, setIsBusy] = useState(false);
   const [pendingWildCard, setPendingWildCard] = useState<UnoCard | null>(null);
 
+  // DOM anchor refs for GPU flying card overlay (no re-renders, no layout impact)
+  const anchorsRef = useRef<UnoAnimationAnchors>({
+    arena: null,
+    drawPile: null,
+    discardPile: null,
+    seats: {
+      top: null,
+      left: null,
+      right: null,
+      bottom: null,
+    },
+  });
+
   const currentTurnPlayerId = state.playerOrder[state.currentTurnIndex] ?? null;
   const currentTurnPlayer = currentTurnPlayerId
     ? players[currentTurnPlayerId] ?? null
@@ -218,6 +236,25 @@ export function UnoTabletop({
       right: rightId ? players[rightId] ?? null : null,
     };
   }, [state.playerOrder, players, myId]);
+
+  const seatPositionByPlayerId = useMemo(() => {
+    const map: Record<string, TabletopSeatKey> = {};
+    if (seats.bottom) map[seats.bottom.id] = "bottom";
+    if (seats.top) map[seats.top.id] = "top";
+    if (seats.left) map[seats.left.id] = "left";
+    if (seats.right) map[seats.right.id] = "right";
+    return map;
+  }, [seats]);
+
+  const colorPulseKey = state.lastEvent?.colorChanged
+    ? state.lastEvent.id
+    : state.activeColor;
+  const reverseSpinKey = state.lastEvent?.reversed
+    ? state.lastEvent.id
+    : String(state.direction);
+  const pendingDrawPulseKey = state.lastEvent?.stackedDraw
+    ? state.lastEvent.id
+    : String(state.pendingDraw);
 
   const playableCardIds = useMemo(() => {
     if (!isMyTurn) return new Set<string>();
@@ -317,32 +354,43 @@ export function UnoTabletop({
                 : `دور: ${currentTurnPlayer?.name ?? "..."}`}
             </span>
 
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-extrabold text-[var(--text-primary)]">
+            <span
+              key={`top-color-${colorPulseKey}`}
+              className="animate-uno-color-pulse inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-extrabold text-[var(--text-primary)] transition-colors duration-300"
+            >
               <span
-                className="h-3 w-3 rounded-full ring-1 ring-white/50"
-                style={{ backgroundColor: activeColorHex }}
+                className="h-3 w-3 rounded-full ring-1 ring-white/60 transition-colors duration-300"
+                style={{
+                  backgroundColor: activeColorHex,
+                  boxShadow: `0 0 8px ${activeColorHex}`,
+                }}
               />
-              <span>{activeColorLabel}</span>
+              <span>اللون: {activeColorLabel}</span>
             </span>
 
             <span className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
-              {state.direction === 1 ? (
-                <>
+              <span
+                key={`top-dir-${reverseSpinKey}`}
+                className="animate-uno-dir-spin inline-flex"
+              >
+                {state.direction === 1 ? (
                   <RotateCw className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                  <span className="hidden sm:inline">مع العقارب</span>
-                </>
-              ) : (
-                <>
+                ) : (
                   <RotateCcw className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                  <span className="hidden sm:inline">عكس الاتجاه</span>
-                </>
-              )}
+                )}
+              </span>
+              <span className="hidden sm:inline">
+                {state.direction === 1 ? "مع العقارب" : "عكس الاتجاه"}
+              </span>
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             {state.pendingDraw > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white">
+              <span
+                key={`top-draw-${pendingDrawPulseKey}`}
+                className="animate-uno-color-pulse inline-flex items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white shadow-md"
+              >
                 <Flame className="h-3.5 w-3.5" />
                 <span>سحب متراكم: +{state.pendingDraw}</span>
               </span>
@@ -357,9 +405,19 @@ export function UnoTabletop({
       </section>
 
       {/* Tabletop Session Arena (flex-1 min-h-0): Top Seat + [Right Seat | Oval Table | Left Seat] + Bottom Seat */}
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+      <div
+        ref={(el) => {
+          anchorsRef.current.arena = el;
+        }}
+        className="relative flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden"
+      >
         {/* TOP SEAT: Facing Opponent */}
-        <div className="flex h-[22%] min-h-[76px] max-h-[145px] shrink-0 items-center justify-center">
+        <div
+          ref={(el) => {
+            anchorsRef.current.seats.top = el;
+          }}
+          className="flex h-[22%] min-h-[76px] max-h-[145px] shrink-0 items-center justify-center"
+        >
           <TabletopSeat
             player={seats.top}
             stream={seats.top ? remoteStreams[seats.top.id] ?? null : null}
@@ -387,7 +445,12 @@ export function UnoTabletop({
         {/* MIDDLE ROW: Right Seat + Central Oval Table + Left Seat (RTL order: Right -> Center -> Left) */}
         <div className="flex min-h-0 flex-1 items-stretch gap-1.5 overflow-hidden sm:gap-2.5">
           {/* RIGHT SEAT (Player 4) */}
-          <div className="flex min-h-0 w-[23%] min-w-[82px] max-w-[168px] shrink-0 flex-col">
+          <div
+            ref={(el) => {
+              anchorsRef.current.seats.right = el;
+            }}
+            className="flex min-h-0 w-[23%] min-w-[82px] max-w-[168px] shrink-0 flex-col"
+          >
             <TabletopSeat
               player={seats.right}
               stream={
@@ -419,58 +482,95 @@ export function UnoTabletop({
           {/* CENTRAL OVAL TABLE */}
           <div
             style={{ borderColor: activeColorHex }}
-            className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden rounded-[34px] border-2 bg-[var(--bg-surface-solid)] px-2 py-2 shadow-inner sm:rounded-[56px] sm:gap-2.5 sm:px-4"
+            className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden rounded-[34px] border-2 bg-[var(--bg-surface-solid)] px-2 py-2 shadow-inner transition-colors duration-300 sm:gap-2.5 sm:rounded-[56px] sm:px-4"
           >
             {/* Subtle Inner Oval Felt Ring */}
             <div className="pointer-events-none absolute inset-2 rounded-[28px] border border-[var(--border-subtle)] opacity-75 sm:rounded-[48px]" />
 
-            {/* Table Top Direction + Active Color Indicator */}
-            <div className="relative z-10 flex flex-wrap items-center justify-center gap-1.5">
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black shadow-xs"
+            {/* Prominent Active Color Indicator + Direction Spin + Pending Draw Pulse */}
+            <div className="relative z-10 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+              <div
+                key={`table-color-${colorPulseKey}`}
+                className="animate-uno-color-pulse inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-xs font-black shadow-sm transition-colors duration-300"
                 style={{
-                  backgroundColor: activeColorHex,
-                  color: state.activeColor === "yellow" ? "#0f172a" : "#ffffff",
+                  borderColor: activeColorHex,
+                  backgroundColor: `${activeColorHex}24`,
+                  color: "var(--text-primary)",
                 }}
               >
-                {state.direction === 1 ? (
-                  <RotateCw className="h-3 w-3" />
-                ) : (
-                  <RotateCcw className="h-3 w-3" />
-                )}
+                <span
+                  className="h-3.5 w-3.5 rounded-full ring-2 ring-white/80 transition-colors duration-300"
+                  style={{
+                    backgroundColor: activeColorHex,
+                    boxShadow: `0 0 10px ${activeColorHex}`,
+                  }}
+                />
                 <span>اللون: {activeColorLabel}</span>
+              </div>
+
+              <span
+                key={`table-dir-${reverseSpinKey}`}
+                title={
+                  state.direction === 1
+                    ? "مع عقارب الساعة"
+                    : "عكس عقارب الساعة"
+                }
+                className="animate-uno-dir-spin inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--accent-text)]"
+              >
+                {state.direction === 1 ? (
+                  <RotateCw className="h-3.5 w-3.5" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" />
+                )}
               </span>
 
               {state.pendingDraw > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                  <Flame className="h-3 w-3" />
+                <span
+                  key={`table-draw-${pendingDrawPulseKey}`}
+                  className="animate-uno-color-pulse inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-black text-white shadow-md"
+                >
+                  <Flame className="h-3.5 w-3.5" />
                   <span>+{state.pendingDraw}</span>
                 </span>
               )}
             </div>
 
-            {/* Center Piles: Jibha Draw Pile + Active Discard Card */}
+            {/* Center Piles: Jibha Draw Pile + Active Discard Card with Active-Color Glow Halo */}
             <div className="relative z-10 flex items-center justify-center gap-3 sm:gap-5">
-              <UnoDrawPileButton
-                drawPileCount={state.drawPileCount}
-                pendingDraw={state.pendingDraw}
-                canDraw={canDraw}
-                isBusy={isBusy}
-                onDraw={() => void runBusy(onDrawCards)}
-              />
-
               <div
-                className="rounded-2xl p-1"
-                style={{
-                  border: `2px solid ${activeColorHex}`,
-                  backgroundColor: "var(--bg-subtle)",
+                ref={(el) => {
+                  anchorsRef.current.drawPile = el;
                 }}
               >
-                {state.discardTop ? (
-                  <UnoCardView card={state.discardTop} size="md" />
-                ) : (
-                  <JibhaCardBack size="md" />
-                )}
+                <UnoDrawPileButton
+                  drawPileCount={state.drawPileCount}
+                  pendingDraw={state.pendingDraw}
+                  canDraw={canDraw}
+                  isBusy={isBusy}
+                  onDraw={() => void runBusy(onDrawCards)}
+                />
+              </div>
+
+              <div
+                ref={(el) => {
+                  anchorsRef.current.discardPile = el;
+                }}
+              >
+                <div
+                  key={`discard-halo-${colorPulseKey}`}
+                  className="animate-uno-color-pulse rounded-2xl p-1 transition-all duration-300"
+                  style={{
+                    border: `2.5px solid ${activeColorHex}`,
+                    backgroundColor: "var(--bg-subtle)",
+                    boxShadow: `0 0 18px 2px ${activeColorHex}59`,
+                  }}
+                >
+                  {state.discardTop ? (
+                    <UnoCardView card={state.discardTop} size="md" />
+                  ) : (
+                    <JibhaCardBack size="md" />
+                  )}
+                </div>
               </div>
             </div>
 
@@ -526,7 +626,12 @@ export function UnoTabletop({
           </div>
 
           {/* LEFT SEAT (Player 3) */}
-          <div className="flex min-h-0 w-[23%] min-w-[82px] max-w-[168px] shrink-0 flex-col">
+          <div
+            ref={(el) => {
+              anchorsRef.current.seats.left = el;
+            }}
+            className="flex min-h-0 w-[23%] min-w-[82px] max-w-[168px] shrink-0 flex-col"
+          >
             <TabletopSeat
               player={seats.left}
               stream={seats.left ? remoteStreams[seats.left.id] ?? null : null}
@@ -553,7 +658,12 @@ export function UnoTabletop({
         </div>
 
         {/* BOTTOM SEAT: YOUR Live Camera Directly Above Your Hand */}
-        <div className="flex h-[20%] min-h-[70px] max-h-[130px] shrink-0 items-center justify-center gap-2">
+        <div
+          ref={(el) => {
+            anchorsRef.current.seats.bottom = el;
+          }}
+          className="flex h-[20%] min-h-[70px] max-h-[130px] shrink-0 items-center justify-center gap-2"
+        >
           <TabletopSeat
             player={seats.bottom}
             stream={localStream}
@@ -569,6 +679,13 @@ export function UnoTabletop({
             onCopyInvite={onCopyInvite}
           />
         </div>
+
+        {/* Decoupled GPU Flying Card & Badge Animation Layer (pointer-events-none, z-40) */}
+        <UnoAnimationsOverlay
+          lastEvent={state.lastEvent}
+          seatPositionByPlayerId={seatPositionByPlayerId}
+          anchorsRef={anchorsRef}
+        />
       </div>
 
       {/* YOUR Interactive Private Hand Strip (shrink-0, directly beneath your camera) */}

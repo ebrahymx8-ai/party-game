@@ -147,6 +147,7 @@ export function createInitialUnoState(openWeaponStacking = true): UnoState {
     unoVulnerablePlayerId: null,
     unoSafePlayerIds: [],
     lastActionText: null,
+    lastEvent: null,
     winnerId: null,
     winnerName: null,
   };
@@ -1882,11 +1883,16 @@ export async function playUnoCard(params: {
     let actionText = `${playerName} لعب ${card.value}`;
 
     const colorAr = UNO_COLOR_LABELS[nextColor];
+    const eventId = `ev_${now}_${Math.random().toString(36).slice(2, 6)}`;
+    let skippedPlayerId: string | null = null;
+    let reversed = false;
+    let stackedDraw = false;
 
     if (uno.pendingDraw > 0) {
       // Strict Draw-Only Stacking: ONLY draw2 (+2) and draw4 (+4) stack on pendingDraw
       if (card.value === "draw4") {
         nextPendingDraw = uno.pendingDraw + 4;
+        stackedDraw = true;
         nextTurnIndex = advanceTurnIndex(
           uno.currentTurnIndex,
           1,
@@ -1896,6 +1902,7 @@ export async function playUnoCard(params: {
         actionText = `🔥 ${playerName} كدّس +4 (${colorAr})! السحب الآن +${nextPendingDraw}`;
       } else if (card.value === "draw2") {
         nextPendingDraw = uno.pendingDraw + 2;
+        stackedDraw = true;
         nextTurnIndex = advanceTurnIndex(
           uno.currentTurnIndex,
           1,
@@ -1908,6 +1915,7 @@ export async function playUnoCard(params: {
       // Normal play (pendingDraw === 0)
       if (card.value === "draw4") {
         nextPendingDraw = 4;
+        stackedDraw = true;
         nextTurnIndex = advanceTurnIndex(
           uno.currentTurnIndex,
           1,
@@ -1917,6 +1925,7 @@ export async function playUnoCard(params: {
         actionText = `⚡ ${playerName} رمى +4 واختار ${colorAr}!`;
       } else if (card.value === "draw2") {
         nextPendingDraw = 2;
+        stackedDraw = true;
         nextTurnIndex = advanceTurnIndex(
           uno.currentTurnIndex,
           1,
@@ -1934,6 +1943,13 @@ export async function playUnoCard(params: {
         actionText = `🎨 ${playerName} غيّر اللون إلى ${colorAr}!`;
       } else if (card.value === "skip") {
         // Skips the next player immediately
+        const skippedIdx = advanceTurnIndex(
+          uno.currentTurnIndex,
+          1,
+          nextDirection,
+          n
+        );
+        skippedPlayerId = uno.playerOrder[skippedIdx] ?? null;
         nextTurnIndex = advanceTurnIndex(
           uno.currentTurnIndex,
           2,
@@ -1943,6 +1959,7 @@ export async function playUnoCard(params: {
         actionText = `⛔ ${playerName} تخطّى اللاعب التالي (${colorAr})!`;
       } else if (card.value === "reverse") {
         // Reverses direction immediately and returns turn to the previous player
+        reversed = true;
         nextDirection = uno.direction === 1 ? -1 : 1;
         nextTurnIndex = advanceTurnIndex(
           uno.currentTurnIndex,
@@ -1962,6 +1979,9 @@ export async function playUnoCard(params: {
       }
     }
 
+    const colorChanged =
+      isWildCard(card) || nextColor !== uno.activeColor;
+
     tx.update(stateRef, {
       uno: {
         ...uno,
@@ -1976,6 +1996,16 @@ export async function playUnoCard(params: {
         unoVulnerablePlayerId: nextVulnerable,
         unoSafePlayerIds: nextUnoSafe,
         lastActionText: actionText,
+        lastEvent: {
+          id: eventId,
+          type: "play",
+          actorId: params.playerId,
+          card,
+          skippedPlayerId,
+          reversed,
+          colorChanged,
+          stackedDraw,
+        },
       } satisfies UnoState,
       updatedAt: now,
     });
@@ -2049,6 +2079,12 @@ export async function drawUnoCards(params: {
     } satisfies UnoDeckDoc);
 
     const n = uno.playerOrder.length;
+    const drawEvent = {
+      id: `ev_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      type: "draw" as const,
+      actorId: params.playerId,
+      drawCount,
+    };
 
     if (uno.pendingDraw > 0) {
       // Drew all accumulated penalty cards and passed turn
@@ -2069,6 +2105,7 @@ export async function drawUnoCards(params: {
           unoVulnerablePlayerId: null,
           unoSafePlayerIds: nextUnoSafe,
           lastActionText: `💥 ${playerName} سحب ${drawCount} أوراق وانتهى العقاب!`,
+          lastEvent: drawEvent,
         } satisfies UnoState,
         updatedAt: now,
       });
@@ -2097,6 +2134,7 @@ export async function drawUnoCards(params: {
           unoVulnerablePlayerId: null,
           unoSafePlayerIds: nextUnoSafe,
           lastActionText: `🃏 ${playerName} سحب ورقة صالحة — يقدر يلعبها أو يمرر!`,
+          lastEvent: drawEvent,
         } satisfies UnoState,
         updatedAt: now,
       });
@@ -2119,6 +2157,7 @@ export async function drawUnoCards(params: {
         unoVulnerablePlayerId: null,
         unoSafePlayerIds: nextUnoSafe,
         lastActionText: `🃏 ${playerName} سحب ورقة ومرّر الدور`,
+        lastEvent: drawEvent,
       } satisfies UnoState,
       updatedAt: now,
     });
@@ -2271,6 +2310,12 @@ export async function catchUnoForgotten(params: {
         (id) => id !== victimId
       ),
       "uno.lastActionText": `🚨 ${catcherName} اعترض على ${victimName} (نسي UNO! +2 أوراق)`,
+      "uno.lastEvent": {
+        id: `ev_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        type: "catch_uno",
+        actorId: victimId,
+        drawCount: 2,
+      },
       updatedAt: now,
     });
   });
