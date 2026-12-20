@@ -7,37 +7,64 @@ import type {
   JackarooSuit,
 } from "@/types/game";
 
-export const TRACK_LENGTH = 56;
+/** 4 symmetric quadrants × 18 numbered holes (1..18) = 72 octagonal track holes */
+export const QUADRANT_LENGTH = 18;
+export const TRACK_LENGTH = 72;
 export const SAFE_LENGTH = 4;
 export const MARBLES_PER_SEAT = 4;
 
+/** Glossy luxury marble palette: Blue, White/Silver, Brown, Green */
 export const SEAT_COLORS: readonly JackarooSeatColor[] = [
-  "red",
   "blue",
-  "yellow",
+  "silver",
+  "brown",
   "green",
 ] as const;
 
 export const SEAT_COLOR_HEX: Record<JackarooSeatColor, string> = {
-  red: "#ef4444",
-  blue: "#3b82f6",
-  yellow: "#eab308",
-  green: "#22c55e",
+  blue: "#2563eb",
+  silver: "#e2e8f0",
+  brown: "#a1622d",
+  green: "#16a34a",
+};
+
+export const SEAT_COLOR_HIGHLIGHT: Record<JackarooSeatColor, string> = {
+  blue: "#93c5fd",
+  silver: "#ffffff",
+  brown: "#e5b27a",
+  green: "#86efac",
+};
+
+export const SEAT_COLOR_DARK: Record<JackarooSeatColor, string> = {
+  blue: "#1e3a8a",
+  silver: "#64748b",
+  brown: "#451a03",
+  green: "#14532d",
 };
 
 export const SEAT_COLOR_LABELS: Record<JackarooSeatColor, string> = {
-  red: "أحمر",
   blue: "أزرق",
-  yellow: "أصفر",
+  silver: "أبيض / فضي",
+  brown: "بني",
   green: "أخضر",
 };
 
+/** 4 playing-card suit emblems assigned to the 4 cardinal directions */
+export const SEAT_SUITS: readonly { symbol: string; isRed: boolean }[] = [
+  { symbol: "♠", isRed: false }, // Seat 0 (Bottom)
+  { symbol: "♥", isRed: true },  // Seat 1 (Left)
+  { symbol: "♣", isRed: false }, // Seat 2 (Top)
+  { symbol: "♦", isRed: true },  // Seat 3 (Right)
+] as const;
+
+/** Safe zone entry sits at hole #5 (dead center of each cardinal edge: idx 4, 22, 40, 58) */
 export function getSeatHomeEntry(seat: number): number {
-  return (seat * 14 + 7) % TRACK_LENGTH; // 7, 21, 35, 49
+  return (seat * QUADRANT_LENGTH + 4) % TRACK_LENGTH;
 }
 
+/** Base exit (Start) sits 2 holes clockwise past safe entry (hole #7: idx 6, 24, 42, 60) */
 export function getSeatStartHole(seat: number): number {
-  return (seat * 14 + 9) % TRACK_LENGTH; // 9, 23, 37, 51
+  return (seat * QUADRANT_LENGTH + 6) % TRACK_LENGTH;
 }
 
 export function getPartnerSeat(seat: number): number {
@@ -67,7 +94,7 @@ export function isSeatFinished(
 
 /**
  * In teams mode, once a player places all 4 of their own marbles into their safe zone,
- * they automatically play using their partner's marbles until the team wins.
+ * they automatically control their partner's marbles until the team wins.
  */
 export function getControlledSeat(
   marbles: JackarooMarble[],
@@ -81,7 +108,7 @@ export function getControlledSeat(
 }
 
 // =========================================================================
-// Board Coordinate System (0..100 normalized space, 90° rotational symmetry)
+// Regular Octagon Coordinate System (0..100 normalized space, 90° symmetry)
 // =========================================================================
 
 export interface BoardPoint {
@@ -105,42 +132,94 @@ export function rotateBoardPoint(
 }
 
 /**
- * Computes the unrotated (Seat 0 at Bottom) coordinate for any outer track hole 0..55.
+ * Returns the 8 vertices of a regular octagon centered at (50, 50) with apothem `apothem`.
+ * Order: clockwise starting from bottom-right vertex.
+ */
+export function getOctagonVertices(apothem: number): BoardPoint[] {
+  const halfSide = apothem * Math.tan(Math.PI / 8); // ~0.4142 * apothem
+  const basePair: BoardPoint[] = [
+    { x: 50 + halfSide, y: 50 + apothem }, // bottom-right
+    { x: 50 - halfSide, y: 50 + apothem }, // bottom-left
+  ];
+  const verts: BoardPoint[] = [];
+  for (let q = 0; q < 4; q++) {
+    verts.push(rotateBoardPoint(basePair[0], q));
+    verts.push(rotateBoardPoint(basePair[1], q));
+  }
+  return verts;
+}
+
+export function getOctagonPointsAttr(apothem: number): string {
+  return getOctagonVertices(apothem)
+    .map((v) => `${v.x.toFixed(2)},${v.y.toFixed(2)}`)
+    .join(" ");
+}
+
+const TRACK_OCTAGON_VERTS = getOctagonVertices(42.8);
+
+/**
+ * Computes the unrotated (Seat 0 at Bottom) coordinate for any of the 72 octagonal track holes.
+ * Each of the 8 octagon sides carries exactly 9 evenly spaced holes (8 × 9 = 72).
  */
 export function getTrackHolePoint(index: number): BoardPoint {
   const idx = ((index % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
-  const side = Math.floor(idx / 14); // 0: bottom, 1: left, 2: top, 3: right
-  const step = idx % 14; // 0..13
-  // Bottom edge runs right-to-left (clockwise) so hole 7 is dead center (x=50, y=91)
-  const basePt: BoardPoint = {
-    x: 89 - step * (78 / 14),
-    y: 91,
+  const sideIdx = Math.floor(idx / 9); // 0..7
+  const stepOnSide = idx % 9; // 0..8
+  const startV = TRACK_OCTAGON_VERTS[sideIdx];
+  const endV = TRACK_OCTAGON_VERTS[(sideIdx + 1) % 8];
+  // t in (0.5/9 .. 8.5/9) so midpoint hole #5 (step 4) lands dead center at t=0.5!
+  const t = (stepOnSide + 0.5) / 9;
+  return {
+    x: startV.x + (endV.x - startV.x) * t,
+    y: startV.y + (endV.y - startV.y) * t,
   };
-  return rotateBoardPoint(basePt, side);
+}
+
+/**
+ * Computes an inward-offset label point for track numbering (1..18 per quadrant).
+ */
+export function getTrackNumberPoint(index: number): BoardPoint {
+  const pt = getTrackHolePoint(index);
+  const dx = 50 - pt.x;
+  const dy = 50 - pt.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return {
+    x: pt.x + (dx / len) * 4.4,
+    y: pt.y + (dy / len) * 4.4,
+  };
 }
 
 /**
  * Computes the unrotated coordinate for a safe/goal hole (pos 0..3) of `seat`.
+ * Runs straight inward from hole #5 (center of cardinal edge) toward the central beige octagon.
  */
 export function getSafeHolePoint(seat: number, pos: number): BoardPoint {
   const basePt: BoardPoint = {
     x: 50,
-    y: 83 - pos * 6.4,
+    y: 86.2 - pos * 4.7, // 86.2, 81.5, 76.8, 72.1 (stops cleanly outside beige octagon at ~69)
   };
   return rotateBoardPoint(basePt, seat);
 }
 
 /**
- * Computes the unrotated coordinate for a base home hole (pos 0..3) of `seat`.
+ * Computes the unrotated coordinate for a base home pocket hole (pos 0..3) of `seat`,
+ * tucked cleanly inside the angled corner pocket beside the diagonal side.
  */
 export function getBaseHolePoint(seat: number, pos: number): BoardPoint {
   const offsets: BoardPoint[] = [
-    { x: 19, y: 80 },
-    { x: 25.5, y: 80 },
-    { x: 19, y: 73.5 },
-    { x: 25.5, y: 73.5 },
+    { x: 25.5, y: 78.2 },
+    { x: 30.8, y: 78.2 },
+    { x: 25.5, y: 72.8 },
+    { x: 30.8, y: 72.8 },
   ];
   return rotateBoardPoint(offsets[pos % 4], seat);
+}
+
+/**
+ * Computes the unrotated coordinate for the cardinal Suit emblem (♠ ♥ ♣ ♦) of `seat`.
+ */
+export function getSuitEmblemPoint(seat: number): BoardPoint {
+  return rotateBoardPoint({ x: 50, y: 66.2 }, seat);
 }
 
 export function getMarblePoint(
@@ -319,10 +398,6 @@ interface SingleStepResult {
   eatenMarbleId: string | null;
 }
 
-/**
- * Computes exact landing position for moving one marble forward `steps` steps.
- * Returns null if the move is illegal (overshoots safe zone, lands on friendly marble, etc.).
- */
 function simulateForwardMove(
   marbles: JackarooMarble[],
   marble: JackarooMarble,
@@ -334,10 +409,8 @@ function simulateForwardMove(
   const ownerSeat = marble.seat;
   const homeEntry = getSeatHomeEntry(ownerSeat);
 
-  // Case A: Marble is inside a safe zone
   if (marble.zone === "safe") {
     const laneSeat = marble.safeSeat ?? marble.seat;
-    // If marble is in its OWN safe lane, advance deeper inside 0..3 without jumping over own marble
     if (laneSeat === ownerSeat) {
       const targetPos = marble.pos + steps;
       if (targetPos >= SAFE_LENGTH) return null;
@@ -352,7 +425,6 @@ function simulateForwardMove(
       };
     }
 
-    // If marble was swapped into an opponent's safe lane (via J), stepping forward exits onto that lane's homeEntry + remaining steps
     const exitHole = getSeatHomeEntry(laneSeat);
     const remainingSteps = steps - 1;
     const targetTrack = (exitHole + remainingSteps) % TRACK_LENGTH;
@@ -365,14 +437,11 @@ function simulateForwardMove(
     };
   }
 
-  // Case B: Marble is on main track (0..55)
   const distToHomeEntry =
     (homeEntry - marble.pos + TRACK_LENGTH) % TRACK_LENGTH;
 
-  // Enter own safe zone when crossing homeEntry (distToHomeEntry < steps <= distToHomeEntry + 4)
   if (steps > distToHomeEntry && steps <= distToHomeEntry + SAFE_LENGTH) {
-    const safePos = steps - distToHomeEntry - 1; // 0..3
-    // Cannot jump over or land on any marble already inside own safe zone
+    const safePos = steps - distToHomeEntry - 1;
     for (let p = 0; p <= safePos; p++) {
       if (findMarbleAtSafe(marbles, ownerSeat, p, marble.id)) return null;
     }
@@ -384,8 +453,6 @@ function simulateForwardMove(
     };
   }
 
-  // Overshot safe zone? If marble was within 1..13 of homeEntry and tries to go past safe[3], disallow if it would exceed safe[3],
-  // or continue on outer track cleanly only when distToHomeEntry >= steps
   const targetTrack = (marble.pos + steps) % TRACK_LENGTH;
   const occupant = findMarbleAtTrack(marbles, targetTrack, marble.id);
   if (occupant && isFriendlySeat(ownerSeat, occupant.seat, mode)) return null;
@@ -429,15 +496,6 @@ function simulateSpawnMove(
   };
 }
 
-/**
- * Generates all legal moves for a given card & active seat.
- * Enforces:
- * - K / A: spawn OR forward (K=13, A=1 or 11)
- * - 4: strictly backward_only by 4 steps
- * - J: swap with ANY other player's non-base marble, INCLUDING inside Safe/Goal (allowSwapProtected: true)
- * - 7: full 7 on 1 marble OR split (1+6 .. 6+1) across 2 marbles
- * - JOKER: spawn, forward 1..13, or swap
- */
 export function getLegalMovesForCard(params: {
   card: JackarooCard;
   marbles: JackarooMarble[];
@@ -506,16 +564,13 @@ export function getLegalMovesForCard(params: {
       }
       break;
     case "7": {
-      // Full 7 steps on 1 marble
       addForwards(7);
-      // Split 7 across 2 distinct controlled marbles (1+6 .. 6+1)
       const active = myMarbles.filter((m) => m.zone !== "base");
       if (active.length >= 2) {
         for (const mA of active) {
           for (let stepsA = 1; stepsA <= 6; stepsA++) {
             const resA = simulateForwardMove(marbles, mA, stepsA, mode);
             if (!resA) continue;
-            // Apply temporary state after marble A moves
             const afterA = applySingleStep(marbles, mA.id, resA);
             const stepsB = 7 - stepsA;
             for (const mB of active) {
@@ -670,7 +725,6 @@ export function applyJackarooMove(params: {
     eatenMarbleId = resB.eatenMarbleId ?? resA.eatenMarbleId;
   }
 
-  // Check win condition
   const winnerSeats: number[] = [];
   if (mode === "teams") {
     const partner = getPartnerSeat(seat);
@@ -693,10 +747,6 @@ export function applyJackarooMove(params: {
     winnerSeats,
   };
 }
-
-// =========================================================================
-// Smart Jackaroo Bot Heuristic
-// =========================================================================
 
 export function chooseBotJackarooMove(params: {
   hand: JackarooCard[];
@@ -721,13 +771,18 @@ export function chooseBotJackarooMove(params: {
       if (sim.eatenMarbleId) score += 120;
       if (move.type === "spawn") score += 95;
 
-      // Count how many controlled marbles are now in their own safe zone
       const controlled = getControlledSeat(marbles, seat, mode);
       const prevSafe = marbles.filter(
-        (m) => m.seat === controlled && m.zone === "safe" && (m.safeSeat ?? m.seat) === controlled
+        (m) =>
+          m.seat === controlled &&
+          m.zone === "safe" &&
+          (m.safeSeat ?? m.seat) === controlled
       ).length;
       const nextSafe = sim.marbles.filter(
-        (m) => m.seat === controlled && m.zone === "safe" && (m.safeSeat ?? m.seat) === controlled
+        (m) =>
+          m.seat === controlled &&
+          m.zone === "safe" &&
+          (m.safeSeat ?? m.seat) === controlled
       ).length;
       if (nextSafe > prevSafe) score += 160;
 
@@ -735,12 +790,10 @@ export function chooseBotJackarooMove(params: {
       if (move.type === "split7") score += 35;
       if (move.type === "backward4") score += 22;
       if (move.type === "swap") {
-        // Favor swapping with an opponent's marble inside their safe zone!
         const target = marbles.find((m) => m.id === move.targetMarbleId);
         score += target?.zone === "safe" ? 130 : 30;
       }
 
-      // Preserve Joker slightly when another good move exists
       if (card.rank === "JOKER") score -= 30;
 
       if (!best || score > best.score) {
@@ -753,7 +806,6 @@ export function chooseBotJackarooMove(params: {
     return { card: best.card, move: best.move };
   }
 
-  // No legal move -> burn lowest priority card
   const burnCard =
     hand.find((c) => c.rank !== "K" && c.rank !== "A" && c.rank !== "JOKER") ??
     hand[0];
@@ -767,9 +819,9 @@ export function getCardRankLabel(rank: JackarooRank): string {
     case "A":
       return "قص (إخراج / 1 / 11)";
     case "Q":
-      return "بنت (12)";
+      return "ملكة (12)";
     case "J":
-      return "ولد (تبديل مع أي خرزة)";
+      return "بنت / ولد (تبديل حتى داخل الحماية)";
     case "4":
       return "4 خطوات للخلف فقط";
     case "7":

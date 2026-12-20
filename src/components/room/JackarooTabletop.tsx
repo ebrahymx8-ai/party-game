@@ -454,30 +454,12 @@ export function JackarooTabletop({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
       {/* Compact Top Status Strip (shrink-0) */}
-      <section className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-3 py-1.5">
+      <section className="shrink-0 rounded-2xl border border-[#c99738]/40 bg-[var(--bg-surface-solid)] px-3 py-1.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className={`rounded-xl px-2.5 py-0.5 text-xs font-black ${
-                isExchange
-                  ? "bg-amber-400 text-slate-950"
-                  : isMyTurn
-                  ? "bg-theme-gradient text-[var(--accent-fg)]"
-                  : "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-              }`}
-            >
-              {isExchange
-                ? `🔀 التبديل (${exchangeCount}/4)`
-                : isMyTurn
-                ? "⚡ دورك الآن!"
-                : currentTurnPlayer?.isBot
-                ? `🤖 ${currentTurnPlayer.name} يفكّر...`
-                : `دور: ${currentTurnPlayer?.name ?? "..."}`}
-            </span>
-
             <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
               <span
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2.5 w-2.5 rounded-full border border-white/60"
                 style={{ backgroundColor: SEAT_COLOR_HEX[myColor] }}
               />
               <span>لونك: {SEAT_COLOR_LABELS[myColor]}</span>
@@ -489,29 +471,35 @@ export function JackarooTabletop({
                 {state.rules.mode === "teams" ? "فرق 2×2" : "فردي"}
               </span>
             </span>
+
+            {isExchange && (
+              <span className="rounded-xl bg-amber-400 px-2.5 py-0.5 text-[11px] font-black text-slate-950">
+                🔀 التبديل ({exchangeCount}/4)
+              </span>
+            )}
           </div>
 
           {state.lastActionText && (
-            <span className="hidden max-w-[300px] truncate text-[11px] font-bold text-[var(--text-muted)] md:inline">
+            <span className="max-w-[260px] truncate text-[11px] font-bold text-[var(--text-muted)] sm:max-w-[340px]">
               {state.lastActionText}
             </span>
           )}
         </div>
       </section>
 
-      {/* Tabletop Arena (flex-1 min-h-0): Top + [Right | Wooden Board | Left] + Bottom */}
+      {/* Tabletop Arena (flex-1 min-h-0): Top + [Right | Octagonal Board | Left] + Bottom */}
       <div
         ref={(el) => {
           anchorsRef.current.arena = el;
         }}
-        className="relative flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden"
+        className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-hidden"
       >
-        {/* TOP SEAT: Facing Opponent / Partner */}
+        {/* TOP SEAT: Facing Partner / Opponent */}
         <div
           ref={(el) => {
             anchorsRef.current.seats.top = el;
           }}
-          className="flex h-[20%] min-h-[70px] max-h-[135px] shrink-0 items-center justify-center"
+          className="flex h-[18%] min-h-[64px] max-h-[124px] shrink-0 items-center justify-center"
         >
           <JackarooSeat
             player={seats.top.player}
@@ -544,14 +532,14 @@ export function JackarooTabletop({
           />
         </div>
 
-        {/* MIDDLE ROW: Right Seat + Wooden Jackaroo Board + Left Seat */}
-        <div className="flex min-h-0 flex-1 items-stretch justify-center gap-1.5 overflow-hidden sm:gap-2.5">
-          {/* RIGHT SEAT */}
+        {/* MIDDLE ROW: Compact Right Seat + Spacious Octagonal Board + Compact Left Seat */}
+        <div className="flex min-h-0 flex-1 items-stretch justify-center gap-1.5 overflow-hidden sm:gap-2">
+          {/* RIGHT SEAT (compact so it never crowds the octagonal board) */}
           <div
             ref={(el) => {
               anchorsRef.current.seats.right = el;
             }}
-            className="flex min-h-0 w-[21%] min-w-[76px] max-w-[155px] shrink-0 flex-col"
+            className="flex min-h-0 w-[18%] min-w-[70px] max-w-[138px] shrink-0 flex-col"
           >
             <JackarooSeat
               player={seats.right.player}
@@ -586,7 +574,7 @@ export function JackarooTabletop({
             />
           </div>
 
-          {/* CENTER WOODEN JACKAROO BOARD */}
+          {/* CENTER OCTAGONAL BLACK & GOLD BOARD */}
           <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-0.5">
             <JackarooBoard
               marbles={state.marbles}
@@ -604,12 +592,12 @@ export function JackarooTabletop({
             />
           </div>
 
-          {/* LEFT SEAT */}
+          {/* LEFT SEAT (compact so it never crowds the octagonal board) */}
           <div
             ref={(el) => {
               anchorsRef.current.seats.left = el;
             }}
-            className="flex min-h-0 w-[21%] min-w-[76px] max-w-[155px] shrink-0 flex-col"
+            className="flex min-h-0 w-[18%] min-w-[70px] max-w-[138px] shrink-0 flex-col"
           >
             <JackarooSeat
               player={seats.left.player}
@@ -645,12 +633,12 @@ export function JackarooTabletop({
           </div>
         </div>
 
-        {/* BOTTOM SEAT: YOUR Live Camera Directly Above Your 4 Cards */}
+        {/* BOTTOM SEAT: YOUR Camera + Clearly Separated "دورك الآن" Turn Badge */}
         <div
           ref={(el) => {
             anchorsRef.current.seats.bottom = el;
           }}
-          className="flex h-[18%] min-h-[66px] max-h-[120px] shrink-0 items-center justify-center"
+          className="flex h-[16%] min-h-[60px] max-h-[108px] shrink-0 items-center justify-center gap-2"
         >
           <JackarooSeat
             player={seats.bottom.player}
@@ -666,6 +654,25 @@ export function JackarooTabletop({
             orientation="horizontal"
             onLocalVideoRef={onLocalVideoRef}
           />
+          <div className="flex shrink-0 flex-col items-start gap-1">
+            <span
+              className={`rounded-xl px-3 py-1 text-xs font-black shadow-xs ${
+                isExchange
+                  ? "bg-amber-400 text-slate-950"
+                  : isMyTurn
+                  ? "bg-theme-gradient text-[var(--accent-fg)]"
+                  : "border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)]"
+              }`}
+            >
+              {isExchange
+                ? "🔀 مرحلة التبديل"
+                : isMyTurn
+                ? "⚡ دورك الآن"
+                : currentTurnPlayer?.isBot
+                ? `🤖 ${currentTurnPlayer.name} يفكّر...`
+                : `دور: ${currentTurnPlayer?.name ?? "..."}`}
+            </span>
+          </div>
         </div>
 
         {/* Isolated GPU Flying Cards & Eat/Swap Pop Badges Layer (pointer-events-none, z-40) */}
@@ -676,199 +683,186 @@ export function JackarooTabletop({
         />
       </div>
 
-      {/* YOUR Interactive 4-Card Hand + Action Buttons (shrink-0) */}
-      <section className="shrink-0 space-y-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-2.5 py-1.5">
-        {/* Contextual Sub-Options Bar (Exchange / K / A / 7-Split / J / Joker / Burn) */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+      {/* Separated Action Controls + 4-Card Hand Strip (shrink-0, zero overlap!) */}
+      <section className="shrink-0 space-y-1.5 rounded-2xl border border-[#c99738]/40 bg-[var(--bg-surface-solid)] px-2.5 py-1.5">
+        {/* Dedicated Action Buttons Row: (العب الورقة / تبديل / تجاوز الدور) */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] pb-1.5 text-[11px]">
           {isExchange ? (
             <>
               <span className="font-bold text-[var(--accent-text)]">
                 {myExchangeDone
                   ? "✅ تم اختيار ورقتك — بانتظار البقية..."
                   : state.rules.mode === "teams"
-                  ? "🔀 اختر ورقة لتبديلها مع شريكك المقابل"
-                  : "🔀 اختر ورقة لتمريرها للاعب التالي"}
+                  ? "اختر ورقة من الأسفل ثم اضغط تبديل مع شريكك"
+                  : "اختر ورقة من الأسفل ثم اضغط تبديل"}
               </span>
               <button
                 type="button"
                 disabled={!selectedCard || myExchangeDone || isBusy}
                 onClick={() => void handleConfirmExchange()}
-                className="bg-theme-gradient flex items-center gap-1 rounded-xl px-3 py-1 font-black text-[var(--accent-fg)] disabled:opacity-45"
+                className="bg-theme-gradient flex items-center gap-1 rounded-xl px-3.5 py-1.5 font-black text-[var(--accent-fg)] disabled:opacity-45"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" />
                 <span>تبديل</span>
               </button>
             </>
-          ) : isMyTurn && selectedCard ? (
+          ) : (
             <>
               <div className="flex flex-wrap items-center gap-1">
-                <span className="font-extrabold text-[var(--text-primary)]">
-                  {getCardRankLabel(selectedCard.rank)}
-                </span>
-
-                {/* K Options */}
-                {selectedCard.rank === "K" && (
+                {isMyTurn && selectedCard ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubOption("spawn");
-                        setSelectedMarbleId(null);
-                      }}
-                      className={`rounded-lg px-2 py-0.5 font-bold ${
-                        subOption === "spawn"
-                          ? "bg-theme-gradient text-[var(--accent-fg)]"
-                          : "bg-[var(--bg-control)] text-[var(--text-primary)]"
-                      }`}
-                    >
-                      إخراج
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubOption("fwd_13");
-                        setSelectedMarbleId(null);
-                      }}
-                      className={`rounded-lg px-2 py-0.5 font-bold ${
-                        subOption === "fwd_13"
-                          ? "bg-theme-gradient text-[var(--accent-fg)]"
-                          : "bg-[var(--bg-control)] text-[var(--text-primary)]"
-                      }`}
-                    >
-                      13 خطوة
-                    </button>
-                  </>
-                )}
+                    <span className="font-extrabold text-[var(--text-primary)]">
+                      {getCardRankLabel(selectedCard.rank)}
+                    </span>
 
-                {/* A Options */}
-                {selectedCard.rank === "A" && (
-                  <>
-                    {(
-                      [
-                        ["spawn", "إخراج"],
-                        ["fwd_1", "1"],
-                        ["fwd_11", "11"],
-                      ] as const
-                    ).map(([key, lbl]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          setSubOption(key);
-                          setSelectedMarbleId(null);
-                        }}
-                        className={`rounded-lg px-2 py-0.5 font-bold ${
-                          subOption === key
-                            ? "bg-theme-gradient text-[var(--accent-fg)]"
-                            : "bg-[var(--bg-control)] text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </>
-                )}
+                    {selectedCard.rank === "K" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubOption("spawn");
+                            setSelectedMarbleId(null);
+                          }}
+                          className={`rounded-lg px-2 py-0.5 font-bold ${
+                            subOption === "spawn"
+                              ? "bg-theme-gradient text-[var(--accent-fg)]"
+                              : "bg-[var(--bg-control)] text-[var(--text-primary)]"
+                          }`}
+                        >
+                          إخراج
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubOption("fwd_13");
+                            setSelectedMarbleId(null);
+                          }}
+                          className={`rounded-lg px-2 py-0.5 font-bold ${
+                            subOption === "fwd_13"
+                              ? "bg-theme-gradient text-[var(--accent-fg)]"
+                              : "bg-[var(--bg-control)] text-[var(--text-primary)]"
+                          }`}
+                        >
+                          13 خطوة
+                        </button>
+                      </>
+                    )}
 
-                {/* 7 Split Options */}
-                {selectedCard.rank === "7" &&
-                  SPLIT7_OPTIONS.map(([a, b]) => {
-                    const key = `split_${a}`;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          setSubOption(key);
-                          setSelectedMarbleId(null);
-                        }}
-                        className={`rounded-lg px-1.5 py-0.5 font-mono font-bold ${
-                          subOption === key
-                            ? "bg-theme-gradient text-[var(--accent-fg)]"
-                            : "bg-[var(--bg-control)] text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {b === 0 ? "7" : `${a}+${b}`}
-                      </button>
-                    );
-                  })}
+                    {selectedCard.rank === "A" &&
+                      (
+                        [
+                          ["spawn", "إخراج"],
+                          ["fwd_1", "1"],
+                          ["fwd_11", "11"],
+                        ] as const
+                      ).map(([key, lbl]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            setSubOption(key);
+                            setSelectedMarbleId(null);
+                          }}
+                          className={`rounded-lg px-2 py-0.5 font-bold ${
+                            subOption === key
+                              ? "bg-theme-gradient text-[var(--accent-fg)]"
+                              : "bg-[var(--bg-control)] text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
 
-                {/* Joker Options */}
-                {selectedCard.rank === "JOKER" && (
-                  <>
-                    {(
-                      [
-                        ["spawn", "إخراج"],
-                        ["swap", "تبديل J"],
-                        ["fwd_1", "1"],
-                        ["fwd_5", "5"],
-                        ["fwd_10", "10"],
-                        ["fwd_13", "13"],
-                      ] as const
-                    ).map(([key, lbl]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          setSubOption(key);
-                          setSelectedMarbleId(null);
-                        }}
-                        className={`rounded-lg px-1.5 py-0.5 font-bold ${
-                          subOption === key
-                            ? "bg-theme-gradient text-[var(--accent-fg)]"
-                            : "bg-[var(--bg-control)] text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
+                    {selectedCard.rank === "7" &&
+                      SPLIT7_OPTIONS.map(([a, b]) => {
+                        const key = `split_${a}`;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setSubOption(key);
+                              setSelectedMarbleId(null);
+                            }}
+                            className={`rounded-lg px-1.5 py-0.5 font-mono font-bold ${
+                              subOption === key
+                                ? "bg-theme-gradient text-[var(--accent-fg)]"
+                                : "bg-[var(--bg-control)] text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {b === 0 ? "7" : `${a}+${b}`}
+                          </button>
+                        );
+                      })}
+
+                    {selectedCard.rank === "JOKER" &&
+                      (
+                        [
+                          ["spawn", "إخراج"],
+                          ["swap", "تبديل J"],
+                          ["fwd_1", "1"],
+                          ["fwd_5", "5"],
+                          ["fwd_10", "10"],
+                          ["fwd_13", "13"],
+                        ] as const
+                      ).map(([key, lbl]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            setSubOption(key);
+                            setSelectedMarbleId(null);
+                          }}
+                          className={`rounded-lg px-1.5 py-0.5 font-bold ${
+                            subOption === key
+                              ? "bg-theme-gradient text-[var(--accent-fg)]"
+                              : "bg-[var(--bg-control)] text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
                   </>
+                ) : (
+                  <span className="font-bold text-[var(--text-muted)]">
+                    {isMyTurn
+                      ? "اختر ورقة من الأسفل ثم حرّك خرزتك المضيئة"
+                      : `أوراقك (${myHand.length})`}
+                  </span>
                 )}
               </div>
 
               <div className="flex items-center gap-1.5">
-                {filteredMoves.length === 1 && (
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleQuickPlayButton()}
-                    className="bg-theme-gradient flex items-center gap-1 rounded-xl px-3 py-1 font-black text-[var(--accent-fg)]"
-                  >
-                    <Play className="h-3 w-3 fill-current" />
-                    <span>العب الورقة</span>
-                  </button>
-                )}
-                {filteredMoves.length > 1 && (
-                  <span className="font-bold text-[var(--accent-text)]">
-                    {selectedMarbleId
-                      ? "اختر الخرزة الثانية على اللوحة"
-                      : "اضغط خرزة مضيئة على اللوحة"}
-                  </span>
-                )}
                 <button
                   type="button"
-                  disabled={isBusy}
+                  disabled={
+                    !isMyTurn ||
+                    !selectedCard ||
+                    filteredMoves.length !== 1 ||
+                    isBusy
+                  }
+                  onClick={() => void handleQuickPlayButton()}
+                  className="bg-theme-gradient flex items-center gap-1 rounded-xl px-3 py-1 font-black text-[var(--accent-fg)] disabled:opacity-40"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  <span>العب الورقة</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!isMyTurn || !selectedCard || isBusy}
                   onClick={() => void handleBurnSelected()}
-                  className="flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/12 px-2.5 py-1 font-bold text-rose-500 hover:bg-rose-500/20"
+                  className="flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/12 px-2.5 py-1 font-bold text-rose-500 hover:bg-rose-500/20 disabled:opacity-40"
                 >
                   <SkipForward className="h-3 w-3" />
-                  <span>تجاوز / حرق</span>
+                  <span>تجاوز الدور</span>
                 </button>
               </div>
             </>
-          ) : (
-            <div className="flex w-full items-center justify-between font-bold text-[var(--text-muted)]">
-              <span>أوراقك ({myHand.length})</span>
-              <span className={isMyTurn ? "text-[var(--accent-text)]" : ""}>
-                {isMyTurn
-                  ? "اختر ورقة ثم اضغط على الخرزة المضيئة"
-                  : `بانتظار ${currentTurnPlayer?.name ?? "..."}`}
-              </span>
-            </div>
           )}
         </div>
 
         {/* 4-Card Hand Strip */}
-        <div className="flex items-end justify-center gap-2 overflow-x-auto pb-0.5 pt-2">
+        <div className="flex items-end justify-center gap-2 overflow-x-auto pb-0.5 pt-1.5">
           {myHand.length === 0 ? (
             <p className="py-2 text-xs font-bold text-[var(--text-muted)]">
               انتهت أوراقك لهذا الدور — بانتظار التوزيع الجديد

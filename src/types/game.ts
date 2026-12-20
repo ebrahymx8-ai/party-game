@@ -257,7 +257,7 @@ export interface JackarooCard {
   rank: JackarooRank;
 }
 
-export type JackarooSeatColor = "red" | "blue" | "yellow" | "green";
+export type JackarooSeatColor = "blue" | "silver" | "brown" | "green";
 export type JackarooMarbleZone = "base" | "track" | "safe";
 
 export interface JackarooMarble {
@@ -265,7 +265,7 @@ export interface JackarooMarble {
   seat: number; // 0..3
   color: JackarooSeatColor;
   zone: JackarooMarbleZone;
-  /** base: 0..3, track: 0..55, safe: 0..3 */
+  /** base: 0..3, track: 0..71 (4 × 18 numbered), safe: 0..3 */
   pos: number;
   /** When in safe zone, which seat's safe lane it occupies (supports allowSwapProtected) */
   safeSeat?: number;
