@@ -55,6 +55,7 @@ import { captureVideoSnapshot } from "@/lib/snapshot";
 import { soundFX } from "@/lib/sound";
 import { useLocalMedia } from "@/hooks/useLocalMedia";
 import { useWebRTCMesh } from "@/hooks/useWebRTCMesh";
+import { BrandLogo } from "@/components/BrandLogo";
 import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
 import { CameraGrid } from "@/components/room/CameraGrid";
 import { CountdownOverlay } from "@/components/room/CountdownOverlay";
@@ -463,13 +464,11 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-8">
         <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl">
-          <div className="mb-5 text-center">
-            <span className="inline-block rounded-full bg-amber-400/15 px-3 py-1 text-xs font-extrabold text-amber-300">
-              {GAME_NAME}
-            </span>
-            <h1 className="mt-2 text-2xl font-black text-white">
+          <div className="mb-5 flex flex-col items-center text-center">
+            <BrandLogo size="md" />
+            <h1 className="mt-3 text-2xl font-black text-white">
               انضمام إلى الغرفة{" "}
-              <span dir="ltr" className="font-mono text-emerald-300">
+              <span dir="ltr" className="font-mono text-yellow-300">
                 {room.code}
               </span>
             </h1>
@@ -539,17 +538,15 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-2.5 p-2.5 sm:gap-3 sm:p-4">
       {/* Top Bar */}
-      <header className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800/90 bg-slate-900/80 px-3 py-2 backdrop-blur-md">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-black text-amber-300 sm:text-base">
-            {GAME_NAME}
-          </span>
+      <header className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800/90 bg-slate-900/85 px-3 py-2 backdrop-blur-md">
+        <div className="flex items-center gap-2.5">
+          <BrandLogo size="sm" />
           <button
             type="button"
             onClick={() => void handleCopyInvite()}
-            className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-slate-200 transition hover:border-amber-400/50"
+            className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-slate-200 transition hover:border-yellow-400/50"
           >
-            <span dir="ltr" className="font-mono tracking-wider text-emerald-300">
+            <span dir="ltr" className="font-mono tracking-wider text-yellow-300">
               {room.code}
             </span>
             {copiedInvite ? (
@@ -559,7 +556,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
             )}
           </button>
           {room.phase !== "lobby" && (
-            <span className="rounded-xl bg-amber-400/15 px-2.5 py-1 text-xs font-extrabold text-amber-300">
+            <span className="rounded-xl bg-yellow-400/15 px-2.5 py-1 text-xs font-extrabold text-yellow-300">
               جولة {room.currentRound}/{room.settings.totalRounds}
             </span>
           )}

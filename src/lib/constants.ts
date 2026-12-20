@@ -1,4 +1,4 @@
-export const GAME_NAME = "لعبة التحدي";
+export const GAME_NAME = "جِيبها";
 
 export const MAX_PLAYERS = 4;
 

@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import {
   DEFAULT_ROUNDS,
-  GAME_NAME,
   MAX_PLAYERS,
   ROUND_OPTIONS,
 } from "@/lib/constants";
@@ -28,6 +27,7 @@ import {
   joinRoom,
   normalizeRoomCode,
 } from "@/lib/roomService";
+import { BrandLogo } from "@/components/BrandLogo";
 import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
 import type { RejectBehavior } from "@/types/game";
 
@@ -114,19 +114,17 @@ export default function HomePage() {
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-4 py-8 sm:py-12">
       <div className="space-y-6">
         {/* Hero */}
-        <header className="space-y-3 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-4 py-1.5 text-xs font-bold text-amber-300">
+        <header className="flex flex-col items-center space-y-3 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-yellow-400/35 bg-yellow-400/10 px-4 py-1.5 text-xs font-bold text-yellow-300">
             <Sparkles className="h-4 w-4" />
             <span>أونلاين بالكاميرا • حتى {MAX_PLAYERS} لاعبين</span>
           </div>
 
-          <h1 className="bg-gradient-to-l from-amber-300 via-white to-emerald-300 bg-clip-text text-4xl font-black tracking-tight text-transparent sm:text-5xl">
-            {GAME_NAME}
-          </h1>
+          <BrandLogo size="lg" showTagline asHeading />
 
           <p className="mx-auto max-w-md text-sm leading-relaxed text-slate-300 sm:text-base">
             ثبّت جوالك، افتح الكاميرا مع أصدقائك، واركض تجيب المطلوب قبل الكل!
-            أول من يضغط <span className="font-bold text-emerald-400">وصلت!</span>{" "}
+            أول من يضغط <span className="font-bold text-yellow-300">وصلت!</span>{" "}
             تُلتقط صورته للفوز بالنقطة.
           </p>
         </header>
@@ -253,7 +251,7 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 to-orange-500 py-4 text-lg font-black text-slate-950 shadow-xl shadow-amber-500/20 transition active:scale-[0.98] disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-yellow-300 via-amber-400 to-orange-500 py-4 text-lg font-black text-slate-950 shadow-xl shadow-yellow-500/20 transition active:scale-[0.98] disabled:opacity-60"
               >
                 <Flame className="h-5 w-5" />
                 <span>{isSubmitting ? "جاري إنشاء الغرفة..." : "أنشئ غرفة وابدأ"}</span>
