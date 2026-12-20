@@ -7,7 +7,7 @@
 
 /* =========================================================
    Central Theme & Mode Tokens (3 themes × dark/light = 6)
-   - default (جِيبها): Electric Yellow / Warm Orange / Deep Purple
+   - default (ديشن): Electric Yellow / Warm Orange / Deep Purple
    - boys (أولاد): Electric Blue / Sporty Navy / Steel Gray
    - girls (بنات): Glowing Pink / Soft Purple / Magenta
    ========================================================= */
@@ -31,7 +31,7 @@ html[data-mode="dark"] {
   --tile-border: #322757;
   --overlay-backdrop: rgba(11, 7, 22, 0.76);
 
-  /* Default theme (جِيبها Dark): Electric Yellow / Warm Orange + Deep Purple backdrop */
+  /* Default theme (ديشن Dark): Electric Yellow / Warm Orange + Deep Purple backdrop */
   --accent-from: #fde047;
   --accent-mid: #facc15;
   --accent-to: #f97316;
@@ -63,7 +63,7 @@ html[data-mode="light"] {
   --tile-border: #cbbde8;
   --overlay-backdrop: rgba(17, 12, 33, 0.56);
 
-  /* Default theme (جِيبها Light): Rich Electric Amber / Warm Orange */
+  /* Default theme (ديشن Light): Rich Electric Amber / Warm Orange */
   --accent-from: #f59e0b;
   --accent-mid: #f97316;
   --accent-to: #ea580c;

@@ -1,0 +1,23 @@
+{
+  "name": "ديشن | تحدي السرعة بالكاميرا",
+  "short_name": "ديشن",
+  "description": "ديشن — منصة ألعاب جماعية مباشرة بالكاميرا حتى 4 لاعبين: تحدي السرعة، مين أكثر، برا السالفة، وأونو!",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#110c21",
+  "theme_color": "#110c21",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "/apple-icon",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

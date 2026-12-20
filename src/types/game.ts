@@ -76,6 +76,10 @@ export interface RoomSettings {
   jackarooIncludeJokers?: boolean;
 }
 
+export type RoomStatus = "open" | "closed";
+
+export type RoomClosedReason = "host_left";
+
 /**
  * Stored in `rooms/{roomCode}` — changes ONLY on player join/leave/kick,
  * score updates, settings, or host switching `activeGame`.
@@ -85,6 +89,8 @@ export interface RoomMeta {
   code: string;
   hostId: string;
   activeGame: GameId;
+  status?: RoomStatus;
+  closedReason?: RoomClosedReason | null;
   settings: RoomSettings;
   players: Record<string, Player>;
   kickedPlayerIds: string[];

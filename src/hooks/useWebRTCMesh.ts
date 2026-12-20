@@ -52,6 +52,7 @@ export interface UseWebRTCMeshResult {
   replaceVideoTrack: (newTrack: MediaStreamTrack) => Promise<void>;
   reconnectPeer: (peerId: string) => void;
   reconnectAllPeers: () => void;
+  disconnectAllPeers: () => void;
 }
 
 export function useWebRTCMesh({
@@ -446,11 +447,16 @@ export function useWebRTCMesh({
     });
   }, [stablePeerIds]);
 
+  const disconnectAllPeers = useCallback(() => {
+    Array.from(peersRef.current.keys()).forEach((id) => cleanupPeer(id));
+  }, [cleanupPeer]);
+
   return {
     remoteStreams,
     connectionStates,
     replaceVideoTrack,
     reconnectPeer,
     reconnectAllPeers,
+    disconnectAllPeers,
   };
 }

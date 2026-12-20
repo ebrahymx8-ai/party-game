@@ -10,6 +10,16 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
+export function getFirebasePublicConfig(): {
+  apiKey?: string;
+  projectId?: string;
+} {
+  return {
+    apiKey: firebaseConfig.apiKey,
+    projectId: firebaseConfig.projectId,
+  };
+}
+
 export function isFirebaseConfigured(): boolean {
   return Boolean(
     firebaseConfig.apiKey &&

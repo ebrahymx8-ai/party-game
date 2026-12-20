@@ -20,15 +20,21 @@ const tajawal = Tajawal({
 
 export const metadata: Metadata = {
   applicationName: GAME_NAME,
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    title: GAME_NAME,
+    statusBarStyle: "black-translucent",
+  },
   title: {
     default: `${GAME_NAME} | تحدي السرعة بالكاميرا`,
     template: `%s | ${GAME_NAME}`,
   },
-  description: `${GAME_NAME} — لعبة ويب جماعية سريعة عبر الكاميرا حتى 4 لاعبين: اسمع الأمر، اركض جيب المطلوب، واضغط جِبْتها قبل الكل!`,
+  description: `${GAME_NAME} — منصة ألعاب جماعية سريعة عبر الكاميرا حتى 4 لاعبين: تحدي السرعة، مين أكثر، برا السالفة، وأونو!`,
   openGraph: {
     title: `${GAME_NAME} | تحدي السرعة بالكاميرا`,
     description:
-      "غرفة أونلاين بالكاميرا حتى 4 لاعبين: أول واحد يجيب المطلوب ويضغط جِبْتها يفوز بالنقطة!",
+      "غرفة أونلاين بالكاميرا حتى 4 لاعبين في ديشن: تحدي السرعة وألعاب الجلسة مع أصدقائك!",
     locale: "ar_SA",
     type: "website",
     siteName: GAME_NAME,
@@ -37,7 +43,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: `${GAME_NAME} | تحدي السرعة بالكاميرا`,
     description:
-      "اركض جيب المطلوب واضغط جِبْتها قبل أصدقائك عبر الكاميرا المباشرة!",
+      "غرفة ألعاب جماعية مباشرة بالكاميرا مع أصدقائك في ديشن!",
   },
 };
 

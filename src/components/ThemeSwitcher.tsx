@@ -163,7 +163,7 @@ export function ThemeSwitcher({
     <div
       className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-3 py-2.5 ${className}`}
     >
-      {/* 3 Theme Toggle Pills: جِيبها 🟠 | أولاد 🔵 | بنات 🟣 */}
+      {/* 3 Theme Toggle Pills: ديشن 🟠 | أولاد 🔵 | بنات 🟣 */}
       <div className="flex flex-wrap items-center gap-1.5">
         {THEME_OPTIONS.map((opt) => {
           const isSelected = theme === opt.id;

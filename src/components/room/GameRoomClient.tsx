@@ -48,6 +48,7 @@ import {
   castVote,
   catchUnoForgotten,
   claimRound,
+  closeRoomByHostBestEffort,
   createInitialGameState,
   drawUnoCards,
   joinRoom,
@@ -159,6 +160,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   const localVideoElRef = useRef<HTMLVideoElement | null>(null);
   const prevJibhaPhaseRef = useRef<string | null>(null);
   const prevOtherPhaseRef = useRef<string | null>(null);
+  const hasHostClosedRef = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -261,17 +263,25 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     return () => unsubscribe();
   }, [firebaseReady, roomCode, showToast, triggerShutterFlash]);
 
+  const isRoomClosed = room?.status === "closed";
   const isKicked = Boolean(
     room && myId && room.kickedPlayerIds?.includes(myId)
   );
   const isJoined = Boolean(room && myId && room.players[myId] && !isKicked);
+  const isActiveSession = isJoined && !isRoomClosed;
   const isHost = Boolean(room && myId && room.hostId === myId);
   const activeGame: GameId =
     room?.activeGame === "jackaroo" ? "jibha" : (room?.activeGame ?? "jibha");
 
   // 3) Separate private subscription ONLY for my UNO hand (`rooms/{code}/unoHands/{myId}`)
   useEffect(() => {
-    if (!firebaseReady || !roomCode || !myId || !isJoined || activeGame !== "uno") {
+    if (
+      !firebaseReady ||
+      !roomCode ||
+      !myId ||
+      !isActiveSession ||
+      activeGame !== "uno"
+    ) {
       return;
     }
 
@@ -285,7 +295,7 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     );
 
     return () => unsubscribe();
-  }, [firebaseReady, roomCode, myId, isJoined, activeGame]);
+  }, [firebaseReady, roomCode, myId, isActiveSession, activeGame]);
 
   const playersList = useMemo(
     () => (room ? Object.values(room.players) : []),
@@ -312,10 +322,10 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     activeGame,
     unoState: gameState.uno,
     players: room?.players ?? {},
-    isHost,
+    isHost: isHost && !isRoomClosed,
   });
 
-  // Local Camera & Microphone (always stays live across game switches & snapshots)
+  // Local Camera & Microphone (automatically stops immediately when room closes)
   const {
     localStream,
     isMicMuted,
@@ -328,22 +338,55 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
     toggleCamera,
     switchCamera,
     retryMedia,
-  } = useLocalMedia(isJoined);
+    stopMedia,
+  } = useLocalMedia(isActiveSession);
 
-  // WebRTC Mesh across up to 4 players
+  // WebRTC Mesh across up to 4 players (tears down immediately when room closes)
   const {
     remoteStreams,
     connectionStates,
     replaceVideoTrack,
     reconnectPeer,
     reconnectAllPeers,
+    disconnectAllPeers,
   } = useWebRTCMesh({
     roomCode,
     myId,
     peerIds,
     localStream,
-    enabled: isJoined && isMediaReady,
+    enabled: isActiveSession && isMediaReady,
   });
+
+  // Best-effort host close signal when closing the tab or navigating away
+  useEffect(() => {
+    hasHostClosedRef.current = false;
+  }, [roomCode]);
+
+  useEffect(() => {
+    if (!firebaseReady || !roomCode || !isHost || !isActiveSession) return;
+
+    const handleHostUnload = () => {
+      if (hasHostClosedRef.current) return;
+      hasHostClosedRef.current = true;
+      closeRoomByHostBestEffort({ roomCode });
+      disconnectAllPeers();
+      stopMedia();
+    };
+
+    window.addEventListener("pagehide", handleHostUnload);
+    window.addEventListener("beforeunload", handleHostUnload);
+    return () => {
+      window.removeEventListener("pagehide", handleHostUnload);
+      window.removeEventListener("beforeunload", handleHostUnload);
+    };
+  }, [
+    firebaseReady,
+    roomCode,
+    isHost,
+    isActiveSession,
+    disconnectAllPeers,
+    stopMedia,
+  ]);
 
   const handleLocalVideoRef = useCallback((el: HTMLVideoElement | null) => {
     localVideoElRef.current = el;
@@ -434,6 +477,12 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
   };
 
   const handleLeaveRoom = async () => {
+    if (isHost) {
+      hasHostClosedRef.current = true;
+    }
+    disconnectAllPeers();
+    stopMedia();
+
     if (myId && isJoined) {
       try {
         await leaveRoom({ roomCode, playerId: myId });
@@ -677,6 +726,29 @@ export function GameRoomClient({ rawCode }: GameRoomClientProps) {
         <Link
           href="/"
           className="bg-theme-gradient flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black text-[var(--accent-fg)] transition"
+        >
+          <Home className="h-4 w-4" />
+          <span>العودة للصفحة الرئيسية</span>
+        </Link>
+      </main>
+    );
+  }
+
+  if (isRoomClosed) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-500/15 text-rose-500">
+          <LogOut className="h-9 w-9" />
+        </div>
+        <h1 className="text-2xl font-black text-[var(--text-primary)]">
+          تم إغلاق الجلسة
+        </h1>
+        <p className="text-sm font-semibold leading-relaxed text-[var(--text-secondary)]">
+          تم إغلاق الجلسة لأن المضيف غادر الغرفة
+        </p>
+        <Link
+          href="/"
+          className="bg-theme-gradient flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black text-[var(--accent-fg)] transition active:scale-[0.98]"
         >
           <Home className="h-4 w-4" />
           <span>العودة للصفحة الرئيسية</span>

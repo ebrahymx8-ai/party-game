@@ -6,7 +6,7 @@ import {
   updateDoc,
   type Unsubscribe,
 } from "firebase/firestore";
-import { getFirebaseDb } from "@/lib/firebase";
+import { getFirebaseDb, getFirebasePublicConfig } from "@/lib/firebase";
 import {
   DEFAULT_ROUNDS,
   MAX_PLAYERS,
@@ -299,6 +299,8 @@ export async function createRoom(params: {
         code,
         hostId: params.playerId,
         activeGame,
+        status: "open",
+        closedReason: null,
         settings: {
           totalRounds: params.totalRounds ?? DEFAULT_ROUNDS,
           onRejectBehavior: params.onRejectBehavior ?? "resume",
@@ -357,6 +359,8 @@ export async function joinRoom(params: {
       code: raw.code ?? code,
       hostId: raw.hostId ?? "",
       activeGame: raw.activeGame ?? "jibha",
+      status: raw.status ?? "open",
+      closedReason: raw.closedReason ?? null,
       settings: raw.settings ?? {
         totalRounds: DEFAULT_ROUNDS,
         onRejectBehavior: "resume",
@@ -367,6 +371,10 @@ export async function joinRoom(params: {
       updatedAt: raw.updatedAt ?? Date.now(),
     };
     const now = Date.now();
+
+    if (room.status === "closed") {
+      throw new Error("تم إغلاق الجلسة لأن المضيف غادر الغرفة.");
+    }
 
     if (room.kickedPlayerIds.includes(params.playerId)) {
       throw new Error("تم طردك من هذه الغرفة ولا يمكنك الانضمام مجدداً.");
@@ -434,6 +442,8 @@ export function subscribeToRoomMeta(
         code: raw.code ?? normalizeRoomCode(roomCode),
         hostId: raw.hostId ?? "",
         activeGame: raw.activeGame ?? "jibha",
+        status: raw.status ?? "open",
+        closedReason: raw.closedReason ?? null,
         settings: raw.settings ?? {
           totalRounds: DEFAULT_ROUNDS,
           onRejectBehavior: "resume",
@@ -540,6 +550,18 @@ export async function leaveRoom(params: {
     if (!roomSnap.exists()) return;
 
     const room = roomSnap.data() as RoomMeta;
+    const now = Date.now();
+
+    // Host leaving closes the entire room session for all players
+    if (room.hostId === params.playerId) {
+      tx.update(roomRef, {
+        status: "closed",
+        closedReason: "host_left",
+        updatedAt: now,
+      });
+      return;
+    }
+
     if (!room.players[params.playerId]) return;
 
     const remainingPlayers = { ...room.players };
@@ -551,25 +573,17 @@ export async function leaveRoom(params: {
     const remainingHumans = remainingList.filter((p) => !p.isBot);
 
     if (remainingHumans.length === 0) {
-      tx.delete(roomRef);
-      if (stateSnap.exists()) tx.delete(stateRef);
+      tx.update(roomRef, {
+        players: remainingPlayers,
+        status: "closed",
+        closedReason: "host_left",
+        updatedAt: now,
+      });
       return;
     }
 
-    let nextHostId = room.hostId;
-    if (room.hostId === params.playerId) {
-      const promoted = remainingHumans[0];
-      nextHostId = promoted.id;
-      remainingPlayers[promoted.id] = {
-        ...promoted,
-        isHost: true,
-      };
-    }
-
-    const now = Date.now();
     tx.update(roomRef, {
       players: remainingPlayers,
-      hostId: nextHostId,
       updatedAt: now,
     });
 
@@ -611,6 +625,58 @@ export async function leaveRoom(params: {
       }
     }
   });
+}
+
+/**
+ * Best-effort room closure when the host closes the browser tab or navigates away
+ * (`beforeunload` / `pagehide`). Uses `fetch(..., { keepalive: true })` against
+ * Firestore REST API alongside the SDK `updateDoc` so the signal survives tab close.
+ */
+export function closeRoomByHostBestEffort(params: {
+  roomCode: string;
+}): void {
+  const code = normalizeRoomCode(params.roomCode);
+  if (!code) return;
+
+  const now = Date.now();
+  const { apiKey, projectId } = getFirebasePublicConfig();
+
+  if (apiKey && projectId && typeof fetch === "function") {
+    const url =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}` +
+      `/databases/(default)/documents/rooms/${encodeURIComponent(code)}` +
+      `?updateMask.fieldPaths=status&updateMask.fieldPaths=closedReason&updateMask.fieldPaths=updatedAt` +
+      `&key=${encodeURIComponent(apiKey)}`;
+
+    const payload = JSON.stringify({
+      fields: {
+        status: { stringValue: "closed" },
+        closedReason: { stringValue: "host_left" },
+        updatedAt: { integerValue: String(now) },
+      },
+    });
+
+    try {
+      void fetch(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      // Ignore network/unload errors
+    }
+  }
+
+  try {
+    void updateDoc(getRoomRef(code), {
+      status: "closed",
+      closedReason: "host_left",
+      updatedAt: now,
+    }).catch(() => {});
+  } catch {
+    // Ignore SDK errors during unload
+  }
 }
 
 export async function kickPlayer(params: {
@@ -827,7 +893,7 @@ export async function returnToLobby(params: {
 }
 
 // =========================================================================
-// Game 1: جِيبها (Jibha)
+// Game 1: ديشن (Jibha)
 // =========================================================================
 
 export async function startGame(params: {

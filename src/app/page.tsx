@@ -138,7 +138,7 @@ export default function HomePage() {
 
         {/* Hub Games Selector: Featured Primary Game + Other Games */}
         <section className="space-y-3">
-          {/* Primary Featured Card: جِيبها */}
+          {/* Primary Featured Card: ديشن */}
           <button
             type="button"
             onClick={() => {
@@ -354,7 +354,7 @@ export default function HomePage() {
               {selectedGame === "jibha" && (
                 <div className="space-y-1.5">
                   <span className="block text-xs font-bold text-[var(--text-muted)]">
-                    عند رفض لقطة اللاعب في جِيبها
+                    عند رفض لقطة اللاعب في ديشن
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     <button

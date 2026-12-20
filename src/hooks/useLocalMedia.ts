@@ -16,6 +16,7 @@ export interface UseLocalMediaResult {
   toggleCamera: () => void;
   switchCamera: () => Promise<MediaStreamTrack | null>;
   retryMedia: () => Promise<void>;
+  stopMedia: () => void;
 }
 
 const buildVideoConstraints = (mode: FacingMode): MediaTrackConstraints => ({
@@ -35,14 +36,26 @@ export function useLocalMedia(enabled: boolean): UseLocalMediaResult {
   const [isSwitchingCamera, setIsSwitchingCamera] = useState(false);
 
   const streamRef = useRef<MediaStream | null>(null);
+  const enabledRef = useRef<boolean>(enabled);
   const facingModeRef = useRef<FacingMode>("user");
   const isMicMutedRef = useRef(false);
   const isCameraOffRef = useRef(false);
+
+  useEffect(() => {
+    enabledRef.current = enabled;
+  }, [enabled]);
 
   const stopStream = useCallback((stream: MediaStream | null) => {
     if (!stream) return;
     stream.getTracks().forEach((track) => track.stop());
   }, []);
+
+  const stopMedia = useCallback(() => {
+    stopStream(streamRef.current);
+    streamRef.current = null;
+    setLocalStream(null);
+    setIsMediaReady(false);
+  }, [stopStream]);
 
   const acquireStream = useCallback(
     async (mode: FacingMode) => {
@@ -74,6 +87,11 @@ export function useLocalMedia(enabled: boolean): UseLocalMediaResult {
             video: buildVideoConstraints(mode),
             audio: false,
           });
+        }
+
+        if (!enabledRef.current) {
+          stopStream(stream);
+          return;
         }
 
         stopStream(streamRef.current);
@@ -212,5 +230,6 @@ export function useLocalMedia(enabled: boolean): UseLocalMediaResult {
     toggleCamera,
     switchCamera,
     retryMedia,
+    stopMedia,
   };
 }

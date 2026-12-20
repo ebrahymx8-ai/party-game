@@ -97,7 +97,7 @@ function UnoCardViewComponent({
 export const UnoCardView = memo(UnoCardViewComponent);
 
 /**
- * Branded "جِيبها" card back — ZERO "UNO" text or logo anywhere on card backs!
+ * Branded "ديشن" card back — ZERO "UNO" text or logo anywhere on card backs!
  */
 interface JibhaCardBackProps {
   size?: "xs" | "sm" | "md";
@@ -123,7 +123,12 @@ function JibhaCardBackComponent({
       <div className="pointer-events-none absolute inset-1 rounded-lg border border-[var(--accent-border)] opacity-60" />
 
       {size === "xs" ? (
-        <BrandMark className="h-4 w-4" />
+        <div className="relative z-10 flex flex-col items-center justify-center">
+          <BrandMark className="h-3.5 w-3.5" />
+          <span className="font-display text-theme-gradient text-[6px] font-black leading-tight">
+            {GAME_NAME}
+          </span>
+        </div>
       ) : (
         <div className="relative z-10 flex flex-col items-center justify-center gap-0.5 px-0.5">
           <BrandMark className="h-5 w-5 sm:h-6 sm:w-6" />
@@ -139,7 +144,7 @@ function JibhaCardBackComponent({
 export const JibhaCardBack = memo(JibhaCardBackComponent);
 
 /**
- * Compact fan of hidden "جِيبها" card backs displayed next to each opponent seat.
+ * Compact fan of hidden "ديشن" card backs displayed next to each opponent seat.
  */
 interface OpponentCardFanProps {
   count: number;

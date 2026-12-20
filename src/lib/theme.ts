@@ -16,7 +16,7 @@ export const THEME_OPTIONS: ReadonlyArray<{
 }> = [
   {
     id: "default",
-    label: "جِيبها",
+    label: "ديشن",
     emoji: "🟠",
     swatchFrom: "#facc15",
     swatchTo: "#f97316",
