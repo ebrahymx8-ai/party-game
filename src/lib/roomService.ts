@@ -25,9 +25,22 @@ import {
   isWildCard,
   UNO_COLOR_LABELS,
 } from "@/lib/unoEngine";
+import {
+  applyJackarooMove,
+  createInitialMarbles,
+  createShuffledJackarooDeck,
+  drawJackarooCards,
+  getPartnerSeat,
+  type JackarooMove,
+} from "@/lib/jackarooEngine";
 import type {
   BaraState,
   GameId,
+  JackarooCard,
+  JackarooDeckDoc,
+  JackarooHandDoc,
+  JackarooMode,
+  JackarooState,
   JibhaState,
   MeenAktharState,
   Player,
@@ -86,6 +99,26 @@ function getUnoDeckRef(roomCode: string) {
     "rooms",
     normalizeRoomCode(roomCode),
     "unoDeck",
+    "current"
+  );
+}
+
+function getJackarooHandRef(roomCode: string, playerId: string) {
+  return doc(
+    getFirebaseDb(),
+    "rooms",
+    normalizeRoomCode(roomCode),
+    "jackarooHands",
+    playerId
+  );
+}
+
+function getJackarooDeckRef(roomCode: string) {
+  return doc(
+    getFirebaseDb(),
+    "rooms",
+    normalizeRoomCode(roomCode),
+    "jackarooDeck",
     "current"
   );
 }
@@ -153,9 +186,38 @@ export function createInitialUnoState(openWeaponStacking = true): UnoState {
   };
 }
 
+export function createInitialJackarooState(
+  mode: JackarooMode = "teams",
+  includeJokers = true
+): JackarooState {
+  return {
+    phase: "lobby",
+    roundNumber: 0,
+    rules: {
+      mode,
+      includeJokers,
+      allowSwapProtected: true,
+      fourDirection: "backward_only",
+    },
+    seatOrder: [],
+    currentTurnSeat: 0,
+    marbles: createInitialMarbles(),
+    discardTop: null,
+    drawPileCount: 0,
+    handCounts: {},
+    exchangePicks: {},
+    lastActionText: null,
+    lastEvent: null,
+    winnerLabel: null,
+    winnerPlayerIds: [],
+  };
+}
+
 export function createInitialGameState(
   activeGame: GameId = "jibha",
-  openWeaponStacking = true
+  openWeaponStacking = true,
+  jackarooMode: JackarooMode = "teams",
+  jackarooIncludeJokers = true
 ): RoomGameState {
   return {
     activeGame,
@@ -163,6 +225,7 @@ export function createInitialGameState(
     meenAkthar: createInitialMeenAktharState(),
     bara: createInitialBaraState(),
     uno: createInitialUnoState(openWeaponStacking),
+    jackaroo: createInitialJackarooState(jackarooMode, jackarooIncludeJokers),
     updatedAt: Date.now(),
   };
 }
@@ -196,6 +259,8 @@ export async function createRoom(params: {
   totalRounds?: number;
   onRejectBehavior?: RejectBehavior;
   unoOpenWeaponStacking?: boolean;
+  jackarooMode?: JackarooMode;
+  jackarooIncludeJokers?: boolean;
 }): Promise<string> {
   const db = getFirebaseDb();
   const trimmedName = params.playerName.trim();
@@ -205,6 +270,8 @@ export async function createRoom(params: {
 
   const activeGame: GameId = params.activeGame ?? "jibha";
   const openWeaponStacking = params.unoOpenWeaponStacking ?? true;
+  const jackarooMode: JackarooMode = params.jackarooMode ?? "teams";
+  const jackarooIncludeJokers = params.jackarooIncludeJokers ?? true;
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
@@ -233,6 +300,8 @@ export async function createRoom(params: {
           totalRounds: params.totalRounds ?? DEFAULT_ROUNDS,
           onRejectBehavior: params.onRejectBehavior ?? "resume",
           unoOpenWeaponStacking: openWeaponStacking,
+          jackarooMode,
+          jackarooIncludeJokers,
         },
         players: {
           [params.playerId]: hostPlayer,
@@ -243,7 +312,15 @@ export async function createRoom(params: {
       };
 
       tx.set(roomRef, newRoom);
-      tx.set(stateRef, createInitialGameState(activeGame, openWeaponStacking));
+      tx.set(
+        stateRef,
+        createInitialGameState(
+          activeGame,
+          openWeaponStacking,
+          jackarooMode,
+          jackarooIncludeJokers
+        )
+      );
       return true;
     });
 
@@ -388,8 +465,33 @@ export function subscribeToGameState(
         meenAkthar: raw.meenAkthar ?? createInitialMeenAktharState(),
         bara: raw.bara ?? createInitialBaraState(),
         uno: raw.uno ?? createInitialUnoState(true),
+        jackaroo: raw.jackaroo ?? createInitialJackarooState("teams", true),
         updatedAt: raw.updatedAt ?? Date.now(),
       });
+    },
+    (err) => onError(err)
+  );
+}
+
+/**
+ * Independent subscription ONLY to the current player's private Jackaroo hand (`rooms/{code}/jackarooHands/{playerId}`).
+ */
+export function subscribeToJackarooHand(
+  roomCode: string,
+  playerId: string,
+  onData: (cards: JackarooCard[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const handRef = getJackarooHandRef(roomCode, playerId);
+  return onSnapshot(
+    handRef,
+    (snap) => {
+      if (!snap.exists()) {
+        onData([]);
+        return;
+      }
+      const data = snap.data() as Partial<JackarooHandDoc>;
+      onData(Array.isArray(data.cards) ? data.cards : []);
     },
     (err) => onError(err)
   );
@@ -625,10 +727,12 @@ export async function switchActiveGame(params: {
       : createInitialGameState(params.nextGame);
 
     const now = Date.now();
-    // Keep bots only for UNO; strip bots automatically if switching to a camera-only game
+    // Keep bots for UNO and Jackaroo; strip bots automatically if switching to a camera-only game
+    const supportsBots =
+      params.nextGame === "uno" || params.nextGame === "jackaroo";
     const filteredPlayers: Record<string, Player> = {};
     for (const [id, p] of Object.entries(room.players)) {
-      if (params.nextGame === "uno" || !p.isBot) {
+      if (supportsBots || !p.isBot) {
         filteredPlayers[id] = { ...p, score: 0 };
       }
     }
@@ -655,6 +759,10 @@ export async function switchActiveGame(params: {
         usedTopicIds: prevState.bara?.usedTopicIds ?? [],
       },
       uno: createInitialUnoState(room.settings.unoOpenWeaponStacking ?? true),
+      jackaroo: createInitialJackarooState(
+        room.settings.jackarooMode ?? "teams",
+        room.settings.jackarooIncludeJokers ?? true
+      ),
       updatedAt: now,
     } satisfies RoomGameState);
   });
@@ -703,6 +811,10 @@ export async function returnToLobby(params: {
         usedTopicIds: prevState.bara?.usedTopicIds ?? [],
       },
       uno: createInitialUnoState(room.settings.unoOpenWeaponStacking ?? true),
+      jackaroo: createInitialJackarooState(
+        room.settings.jackarooMode ?? "teams",
+        room.settings.jackarooIncludeJokers ?? true
+      ),
       updatedAt: now,
     } satisfies RoomGameState);
   });
@@ -736,6 +848,101 @@ export async function startGame(params: {
       ? (stateSnap.data() as RoomGameState)
       : createInitialGameState(room.activeGame);
     const now = Date.now();
+
+    if (room.activeGame === "jackaroo") {
+      // Auto-fill up to 4 seats with smart bots so all 4 Jackaroo tracks & 2v2 teams work seamlessly
+      const playersWithFill: Record<string, Player> = resetPlayerScores(
+        room.players
+      );
+      let existingList = Object.values(playersWithFill).sort(
+        (a, b) => a.joinedAt - b.joinedAt
+      );
+      let botSeq = 1;
+      while (existingList.length < MAX_PLAYERS) {
+        const existingNames = new Set(existingList.map((p) => p.name));
+        let botName = `بوت ${botSeq}`;
+        while (existingNames.has(botName)) {
+          botSeq++;
+          botName = `بوت ${botSeq}`;
+        }
+        const botId = `bot_${now.toString(36)}_${botSeq}_${Math.random().toString(36).slice(2, 4)}`;
+        const bot: Player = {
+          id: botId,
+          name: botName,
+          isHost: false,
+          isBot: true,
+          score: 0,
+          joinedAt: now + botSeq,
+          avatarColor: pickAvatarColor(playersWithFill),
+        };
+        playersWithFill[botId] = bot;
+        existingList = Object.values(playersWithFill).sort(
+          (a, b) => a.joinedAt - b.joinedAt
+        );
+        botSeq++;
+      }
+
+      const seatOrder = existingList.slice(0, 4).map((p) => p.id);
+      const mode: JackarooMode = room.settings.jackarooMode ?? "teams";
+      const includeJokers = room.settings.jackarooIncludeJokers ?? true;
+      const deck = createShuffledJackarooDeck(includeJokers);
+      const handCounts: Record<string, number> = {};
+
+      for (const pid of seatOrder) {
+        const hand = deck.splice(0, 4);
+        handCounts[pid] = hand.length;
+        tx.set(getJackarooHandRef(params.roomCode, pid), {
+          cards: hand,
+          updatedAt: now,
+        } satisfies JackarooHandDoc);
+      }
+
+      tx.set(getJackarooDeckRef(params.roomCode), {
+        drawPile: deck,
+        buriedDiscard: [],
+        updatedAt: now,
+      } satisfies JackarooDeckDoc);
+
+      tx.update(roomRef, {
+        players: playersWithFill,
+        updatedAt: now,
+      });
+
+      tx.set(stateRef, {
+        ...prevState,
+        activeGame: "jackaroo",
+        jackaroo: {
+          phase: "exchange",
+          roundNumber: 1,
+          rules: {
+            mode,
+            includeJokers,
+            allowSwapProtected: true,
+            fourDirection: "backward_only",
+          },
+          seatOrder,
+          currentTurnSeat: 0,
+          marbles: createInitialMarbles(),
+          discardTop: null,
+          drawPileCount: deck.length,
+          handCounts,
+          exchangePicks: {},
+          lastActionText:
+            mode === "teams"
+              ? "🔀 مرحلة التبديل: اختر ورقة لتبديلها مع شريكك المقابل!"
+              : "🔀 مرحلة التبديل: اختر ورقة لتمريرها للاعب التالي!",
+          lastEvent: {
+            id: `ev_${now}_deal`,
+            type: "deal",
+            dealCount: 4,
+          },
+          winnerLabel: null,
+          winnerPlayerIds: [],
+        } satisfies JackarooState,
+        updatedAt: now,
+      });
+      return;
+    }
 
     tx.update(roomRef, {
       players: resetPlayerScores(room.players),
@@ -2342,7 +2549,7 @@ export async function addUnoBot(params: {
     if (room.hostId !== params.hostId) {
       throw new Error("فقط المضيف يمكنه إضافة بوت.");
     }
-    if (room.activeGame !== "uno") return;
+    if (room.activeGame !== "uno" && room.activeGame !== "jackaroo") return;
 
     const currentPlayers = Object.values(room.players);
     if (currentPlayers.length >= MAX_PLAYERS) {
@@ -2450,4 +2657,543 @@ export async function getUnoHandOnce(
   if (!snap.exists()) return [];
   const data = snap.data() as Partial<UnoHandDoc>;
   return Array.isArray(data.cards) ? data.cards : [];
+}
+
+// =========================================================================
+// Game 5: جاكارو - Jackaroo (Private hands in rooms/{code}/jackarooHands/{pid})
+// =========================================================================
+
+export async function getJackarooHandOnce(
+  roomCode: string,
+  playerId: string
+): Promise<JackarooCard[]> {
+  const snap = await getDoc(getJackarooHandRef(roomCode, playerId));
+  if (!snap.exists()) return [];
+  const data = snap.data() as Partial<JackarooHandDoc>;
+  return Array.isArray(data.cards) ? data.cards : [];
+}
+
+export async function startNextJackarooRound(params: {
+  roomCode: string;
+  hostId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+    ]);
+    if (!roomSnap.exists() || !stateSnap.exists()) return;
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    if (room.hostId !== params.hostId) return;
+
+    const now = Date.now();
+    const seatOrder =
+      state.jackaroo.seatOrder.length === 4 &&
+      state.jackaroo.seatOrder.every((id) => Boolean(room.players[id]))
+        ? state.jackaroo.seatOrder
+        : Object.values(room.players)
+            .sort((a, b) => a.joinedAt - b.joinedAt)
+            .slice(0, 4)
+            .map((p) => p.id);
+
+    const mode: JackarooMode = room.settings.jackarooMode ?? "teams";
+    const includeJokers = room.settings.jackarooIncludeJokers ?? true;
+    const deck = createShuffledJackarooDeck(includeJokers);
+    const handCounts: Record<string, number> = {};
+
+    for (const pid of seatOrder) {
+      const hand = deck.splice(0, 4);
+      handCounts[pid] = hand.length;
+      tx.set(getJackarooHandRef(params.roomCode, pid), {
+        cards: hand,
+        updatedAt: now,
+      } satisfies JackarooHandDoc);
+    }
+
+    tx.set(getJackarooDeckRef(params.roomCode), {
+      drawPile: deck,
+      buriedDiscard: [],
+      updatedAt: now,
+    } satisfies JackarooDeckDoc);
+
+    const nextRoundNum = (state.jackaroo.roundNumber ?? 0) + 1;
+    tx.update(stateRef, {
+      jackaroo: {
+        phase: "exchange",
+        roundNumber: nextRoundNum,
+        rules: {
+          mode,
+          includeJokers,
+          allowSwapProtected: true,
+          fourDirection: "backward_only",
+        },
+        seatOrder,
+        currentTurnSeat: nextRoundNum % Math.max(1, seatOrder.length),
+        marbles: createInitialMarbles(),
+        discardTop: null,
+        drawPileCount: deck.length,
+        handCounts,
+        exchangePicks: {},
+        lastActionText: `🎲 بدأت الجولة ${nextRoundNum} — اختر ورقة للتبديل!`,
+        lastEvent: {
+          id: `ev_${now}_deal`,
+          type: "deal",
+          dealCount: 4,
+        },
+        winnerLabel: null,
+        winnerPlayerIds: [],
+      } satisfies JackarooState,
+      updatedAt: now,
+    });
+  });
+}
+
+export async function submitJackarooExchange(params: {
+  roomCode: string;
+  playerId: string;
+  cardId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const stateRef = getGameStateRef(params.roomCode);
+
+  await runTransaction(db, async (tx) => {
+    const stateSnap = await tx.get(stateRef);
+    if (!stateSnap.exists()) return;
+
+    const state = stateSnap.data() as RoomGameState;
+    const jk = state.jackaroo;
+    if (jk.phase !== "exchange") return;
+    if (!jk.seatOrder.includes(params.playerId)) return;
+
+    const nextPicks = {
+      ...jk.exchangePicks,
+      [params.playerId]: params.cardId,
+    };
+
+    const allPicked = jk.seatOrder.every((pid) => Boolean(nextPicks[pid]));
+    const now = Date.now();
+
+    if (!allPicked) {
+      tx.update(stateRef, {
+        "jackaroo.exchangePicks": nextPicks,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    // Read all 4 hands before writing (Firestore read-before-write rule)
+    const handSnaps = await Promise.all(
+      jk.seatOrder.map((pid) => tx.get(getJackarooHandRef(params.roomCode, pid)))
+    );
+    const handsBySeat: JackarooCard[][] = handSnaps.map((s) =>
+      s.exists() ? ((s.data() as JackarooHandDoc).cards ?? []) : []
+    );
+
+    const extractedCards: (JackarooCard | null)[] = jk.seatOrder.map(
+      (pid, seatIdx) => {
+        const chosenId = nextPicks[pid];
+        const hand = handsBySeat[seatIdx];
+        const card = hand.find((c) => c.id === chosenId) ?? hand[0] ?? null;
+        if (card) {
+          handsBySeat[seatIdx] = hand.filter((c) => c.id !== card.id);
+        }
+        return card;
+      }
+    );
+
+    // Deliver exchanged card: teams -> partner (seat+2)%4; solo -> clockwise next (seat+1)%4
+    const n = jk.seatOrder.length;
+    for (let seatIdx = 0; seatIdx < n; seatIdx++) {
+      const card = extractedCards[seatIdx];
+      if (!card) continue;
+      const receiverIdx =
+        jk.rules.mode === "teams" && n === 4
+          ? getPartnerSeat(seatIdx)
+          : (seatIdx + 1) % n;
+      handsBySeat[receiverIdx] = [...handsBySeat[receiverIdx], card];
+    }
+
+    for (let seatIdx = 0; seatIdx < n; seatIdx++) {
+      const pid = jk.seatOrder[seatIdx];
+      tx.set(getJackarooHandRef(params.roomCode, pid), {
+        cards: handsBySeat[seatIdx],
+        updatedAt: now,
+      } satisfies JackarooHandDoc);
+    }
+
+    tx.update(stateRef, {
+      "jackaroo.phase": "playing",
+      "jackaroo.exchangePicks": {},
+      "jackaroo.lastActionText": "✅ تم تبديل الأوراق — بدأ اللعب!",
+      "jackaroo.lastEvent": {
+        id: `ev_${now}_exch`,
+        type: "exchange",
+      },
+      updatedAt: now,
+    });
+  });
+}
+
+export async function playJackarooMove(params: {
+  roomCode: string;
+  playerId: string;
+  cardId: string;
+  move: JackarooMove;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+  const deckRef = getJackarooDeckRef(params.roomCode);
+  const handRef = getJackarooHandRef(params.roomCode, params.playerId);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap, deckSnap, handSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+      tx.get(deckRef),
+      tx.get(handRef),
+    ]);
+    if (
+      !roomSnap.exists() ||
+      !stateSnap.exists() ||
+      !deckSnap.exists() ||
+      !handSnap.exists()
+    ) {
+      return;
+    }
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    const jk = state.jackaroo;
+    const deckDoc = deckSnap.data() as JackarooDeckDoc;
+    const handDoc = handSnap.data() as JackarooHandDoc;
+
+    if (jk.phase !== "playing") return;
+    const seatIdx = jk.currentTurnSeat;
+    if (jk.seatOrder[seatIdx] !== params.playerId) return;
+
+    const card = handDoc.cards.find((c) => c.id === params.cardId);
+    if (!card) return;
+
+    const applied = applyJackarooMove({
+      marbles: jk.marbles,
+      move: params.move,
+      seat: seatIdx,
+      mode: jk.rules.mode,
+    });
+    if (!applied) return;
+
+    const now = Date.now();
+    const playerName = room.players[params.playerId]?.name ?? "اللاعب";
+    const remainingCards = handDoc.cards.filter((c) => c.id !== card.id);
+    const nextHandCounts = {
+      ...jk.handCounts,
+      [params.playerId]: remainingCards.length,
+    };
+
+    const nextBuried = jk.discardTop
+      ? [...deckDoc.buriedDiscard, jk.discardTop]
+      : [...deckDoc.buriedDiscard];
+
+    tx.set(handRef, {
+      cards: remainingCards,
+      updatedAt: now,
+    } satisfies JackarooHandDoc);
+
+    // Check victory
+    if (applied.winnerSeats.length > 0) {
+      const winnerPlayerIds = applied.winnerSeats
+        .map((s) => jk.seatOrder[s])
+        .filter(Boolean);
+      const updatedPlayers = { ...room.players };
+      for (const wid of winnerPlayerIds) {
+        if (updatedPlayers[wid]) {
+          updatedPlayers[wid] = {
+            ...updatedPlayers[wid],
+            score: updatedPlayers[wid].score + 1,
+          };
+        }
+      }
+      const winnerNames = winnerPlayerIds
+        .map((id) => room.players[id]?.name ?? "اللاعب")
+        .join(" و ");
+      const winnerLabel =
+        jk.rules.mode === "teams" ? `فريق ${winnerNames}` : winnerNames;
+
+      tx.update(roomRef, {
+        players: updatedPlayers,
+        updatedAt: now,
+      });
+      tx.set(deckRef, {
+        drawPile: deckDoc.drawPile,
+        buriedDiscard: nextBuried,
+        updatedAt: now,
+      } satisfies JackarooDeckDoc);
+      tx.update(stateRef, {
+        jackaroo: {
+          ...jk,
+          phase: "round_result",
+          marbles: applied.marbles,
+          discardTop: card,
+          handCounts: nextHandCounts,
+          lastActionText: `🏆 فاز ${winnerLabel} بالجولة!`,
+          lastEvent: {
+            id: `ev_${now}_${Math.random().toString(36).slice(2, 6)}`,
+            type: "play",
+            actorId: params.playerId,
+            card,
+            eatenMarbleId: applied.eatenMarbleId,
+            swappedMarbleIds: applied.swappedMarbleIds,
+          },
+          winnerLabel,
+          winnerPlayerIds,
+        } satisfies JackarooState,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    // Build action text
+    let actionText = `🃏 ${playerName} لعب ${card.rank}`;
+    if (params.move.type === "spawn") {
+      actionText = `🚀 ${playerName} أخرج خرزة من البيت بـ ${card.rank}!`;
+    } else if (params.move.type === "backward4") {
+      actionText = `⬅️ ${playerName} رجع 4 خطوات للخلف!`;
+    } else if (params.move.type === "swap") {
+      actionText = `🔀 ${playerName} بدّل خرزته بـ ${card.rank}!`;
+    } else if (params.move.type === "split7") {
+      actionText = `✂️ ${playerName} قسّم الـ 7 (${params.move.stepsA} + ${params.move.stepsB})!`;
+    }
+    if (applied.eatenMarbleId) {
+      actionText += " 💥 وأكل خرزة خصم!";
+    }
+
+    // Check if ALL players have emptied their 4-card hand -> deal fresh 4 cards + exchange phase!
+    const allHandsEmpty = jk.seatOrder.every(
+      (pid) => (nextHandCounts[pid] ?? 0) === 0
+    );
+
+    if (allHandsEmpty) {
+      let drawPile = deckDoc.drawPile;
+      let buried = [...nextBuried, card];
+      const freshCounts: Record<string, number> = {};
+
+      for (const pid of jk.seatOrder) {
+        const dealt = drawJackarooCards(
+          drawPile,
+          buried,
+          4,
+          jk.rules.includeJokers
+        );
+        drawPile = dealt.nextDrawPile;
+        buried = dealt.nextBuriedDiscard;
+        freshCounts[pid] = dealt.drawn.length;
+        tx.set(getJackarooHandRef(params.roomCode, pid), {
+          cards: dealt.drawn,
+          updatedAt: now,
+        } satisfies JackarooHandDoc);
+      }
+
+      tx.set(deckRef, {
+        drawPile,
+        buriedDiscard: buried,
+        updatedAt: now,
+      } satisfies JackarooDeckDoc);
+
+      tx.update(stateRef, {
+        jackaroo: {
+          ...jk,
+          phase: "exchange",
+          currentTurnSeat: (seatIdx + 1) % jk.seatOrder.length,
+          marbles: applied.marbles,
+          discardTop: card,
+          drawPileCount: drawPile.length,
+          handCounts: freshCounts,
+          exchangePicks: {},
+          lastActionText: `${actionText} • توزيع 4 أوراق جديدة للتبديل!`,
+          lastEvent: {
+            id: `ev_${now}_redeal`,
+            type: "deal",
+            actorId: params.playerId,
+            card,
+            eatenMarbleId: applied.eatenMarbleId,
+            swappedMarbleIds: applied.swappedMarbleIds,
+            dealCount: 4,
+          },
+        } satisfies JackarooState,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    tx.set(deckRef, {
+      drawPile: deckDoc.drawPile,
+      buriedDiscard: nextBuried,
+      updatedAt: now,
+    } satisfies JackarooDeckDoc);
+
+    tx.update(stateRef, {
+      jackaroo: {
+        ...jk,
+        currentTurnSeat: (seatIdx + 1) % jk.seatOrder.length,
+        marbles: applied.marbles,
+        discardTop: card,
+        drawPileCount: deckDoc.drawPile.length,
+        handCounts: nextHandCounts,
+        lastActionText: actionText,
+        lastEvent: {
+          id: `ev_${now}_${Math.random().toString(36).slice(2, 6)}`,
+          type: "play",
+          actorId: params.playerId,
+          card,
+          eatenMarbleId: applied.eatenMarbleId,
+          swappedMarbleIds: applied.swappedMarbleIds,
+        },
+      } satisfies JackarooState,
+      updatedAt: now,
+    });
+  });
+}
+
+export async function burnJackarooCard(params: {
+  roomCode: string;
+  playerId: string;
+  cardId: string;
+}): Promise<void> {
+  const db = getFirebaseDb();
+  const roomRef = getRoomRef(params.roomCode);
+  const stateRef = getGameStateRef(params.roomCode);
+  const deckRef = getJackarooDeckRef(params.roomCode);
+  const handRef = getJackarooHandRef(params.roomCode, params.playerId);
+
+  await runTransaction(db, async (tx) => {
+    const [roomSnap, stateSnap, deckSnap, handSnap] = await Promise.all([
+      tx.get(roomRef),
+      tx.get(stateRef),
+      tx.get(deckRef),
+      tx.get(handRef),
+    ]);
+    if (
+      !roomSnap.exists() ||
+      !stateSnap.exists() ||
+      !deckSnap.exists() ||
+      !handSnap.exists()
+    ) {
+      return;
+    }
+
+    const room = roomSnap.data() as RoomMeta;
+    const state = stateSnap.data() as RoomGameState;
+    const jk = state.jackaroo;
+    const deckDoc = deckSnap.data() as JackarooDeckDoc;
+    const handDoc = handSnap.data() as JackarooHandDoc;
+
+    if (jk.phase !== "playing") return;
+    const seatIdx = jk.currentTurnSeat;
+    if (jk.seatOrder[seatIdx] !== params.playerId) return;
+
+    const card = handDoc.cards.find((c) => c.id === params.cardId);
+    if (!card) return;
+
+    const now = Date.now();
+    const playerName = room.players[params.playerId]?.name ?? "اللاعب";
+    const remainingCards = handDoc.cards.filter((c) => c.id !== card.id);
+    const nextHandCounts = {
+      ...jk.handCounts,
+      [params.playerId]: remainingCards.length,
+    };
+
+    const nextBuried = jk.discardTop
+      ? [...deckDoc.buriedDiscard, jk.discardTop]
+      : [...deckDoc.buriedDiscard];
+
+    tx.set(handRef, {
+      cards: remainingCards,
+      updatedAt: now,
+    } satisfies JackarooHandDoc);
+
+    const allHandsEmpty = jk.seatOrder.every(
+      (pid) => (nextHandCounts[pid] ?? 0) === 0
+    );
+
+    if (allHandsEmpty) {
+      let drawPile = deckDoc.drawPile;
+      let buried = [...nextBuried, card];
+      const freshCounts: Record<string, number> = {};
+
+      for (const pid of jk.seatOrder) {
+        const dealt = drawJackarooCards(
+          drawPile,
+          buried,
+          4,
+          jk.rules.includeJokers
+        );
+        drawPile = dealt.nextDrawPile;
+        buried = dealt.nextBuriedDiscard;
+        freshCounts[pid] = dealt.drawn.length;
+        tx.set(getJackarooHandRef(params.roomCode, pid), {
+          cards: dealt.drawn,
+          updatedAt: now,
+        } satisfies JackarooHandDoc);
+      }
+
+      tx.set(deckRef, {
+        drawPile,
+        buriedDiscard: buried,
+        updatedAt: now,
+      } satisfies JackarooDeckDoc);
+
+      tx.update(stateRef, {
+        jackaroo: {
+          ...jk,
+          phase: "exchange",
+          currentTurnSeat: (seatIdx + 1) % jk.seatOrder.length,
+          discardTop: card,
+          drawPileCount: drawPile.length,
+          handCounts: freshCounts,
+          exchangePicks: {},
+          lastActionText: `⏭️ ${playerName} حرق ${card.rank} • توزيع 4 أوراق جديدة للتبديل!`,
+          lastEvent: {
+            id: `ev_${now}_redeal`,
+            type: "deal",
+            actorId: params.playerId,
+            card,
+            dealCount: 4,
+          },
+        } satisfies JackarooState,
+        updatedAt: now,
+      });
+      return;
+    }
+
+    tx.set(deckRef, {
+      drawPile: deckDoc.drawPile,
+      buriedDiscard: nextBuried,
+      updatedAt: now,
+    } satisfies JackarooDeckDoc);
+
+    tx.update(stateRef, {
+      jackaroo: {
+        ...jk,
+        currentTurnSeat: (seatIdx + 1) % jk.seatOrder.length,
+        discardTop: card,
+        drawPileCount: deckDoc.drawPile.length,
+        handCounts: nextHandCounts,
+        lastActionText: `⏭️ ${playerName} حرق ورقة ${card.rank} وتجاوز الدور`,
+        lastEvent: {
+          id: `ev_${now}_${Math.random().toString(36).slice(2, 6)}`,
+          type: "burn",
+          actorId: params.playerId,
+          card,
+        },
+      } satisfies JackarooState,
+      updatedAt: now,
+    });
+  });
 }

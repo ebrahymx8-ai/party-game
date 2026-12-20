@@ -12,7 +12,12 @@ import {
 } from "lucide-react";
 import { MAX_PLAYERS, ROUND_OPTIONS } from "@/lib/constants";
 import { getGameMeta } from "@/lib/games";
-import type { GameId, RejectBehavior, RoomSettings } from "@/types/game";
+import type {
+  GameId,
+  JackarooMode,
+  RejectBehavior,
+  RoomSettings,
+} from "@/types/game";
 
 interface LobbyControlsProps {
   roomCode: string;
@@ -79,6 +84,19 @@ export function LobbyControls({
     void onUpdateSettings({ ...settings, onRejectBehavior });
   };
 
+  const jackarooMode: JackarooMode = settings.jackarooMode ?? "teams";
+  const jackarooIncludeJokers = settings.jackarooIncludeJokers ?? true;
+
+  const handleJackarooModeChange = (mode: JackarooMode) => {
+    if (!isHost) return;
+    void onUpdateSettings({ ...settings, jackarooMode: mode });
+  };
+
+  const handleJackarooJokersChange = (include: boolean) => {
+    if (!isHost) return;
+    void onUpdateSettings({ ...settings, jackarooIncludeJokers: include });
+  };
+
   return (
     <section className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-2.5 sm:p-3">
       <div className="flex flex-col gap-2 sm:gap-2.5">
@@ -142,8 +160,62 @@ export function LobbyControls({
         {isHost ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-1.5">
-              {activeGame === "uno" ? (
+              {activeGame === "uno" || activeGame === "jackaroo" ? (
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {activeGame === "jackaroo" && (
+                    <>
+                      <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
+                        <button
+                          type="button"
+                          onClick={() => handleJackarooModeChange("teams")}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-extrabold transition ${
+                            jackarooMode === "teams"
+                              ? "bg-theme-gradient text-[var(--accent-fg)]"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          فرق 2×2
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleJackarooModeChange("solo")}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-extrabold transition ${
+                            jackarooMode === "solo"
+                              ? "bg-theme-gradient text-[var(--accent-fg)]"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          فردي
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
+                        <button
+                          type="button"
+                          onClick={() => handleJackarooJokersChange(true)}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                            jackarooIncludeJokers
+                              ? "bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          مع الجوكر
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleJackarooJokersChange(false)}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                            !jackarooIncludeJokers
+                              ? "bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          بدون جوكر
+                        </button>
+                      </div>
+                    </>
+                  )}
+
                   <button
                     type="button"
                     disabled={isUpdatingBot || playerCount >= MAX_PLAYERS}
@@ -232,6 +304,10 @@ export function LobbyControls({
             <span className="text-[var(--text-muted)]">
               {activeGame === "uno"
                 ? "7 أوراق • تكديس +2 و +4 فقط"
+                : activeGame === "jackaroo"
+                ? `${jackarooMode === "teams" ? "فرق 2×2" : "فردي"} • ${
+                    jackarooIncludeJokers ? "مع الجوكر" : "بدون جوكر"
+                  }`
                 : `${settings.totalRounds} جولات`}
             </span>
           </div>

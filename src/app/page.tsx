@@ -31,7 +31,7 @@ import {
 import { BrandLogo } from "@/components/BrandLogo";
 import { FirebaseConfigWarning } from "@/components/FirebaseConfigWarning";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
-import type { PlayableGameId, RejectBehavior } from "@/types/game";
+import type { JackarooMode, PlayableGameId, RejectBehavior } from "@/types/game";
 
 const emptySubscribe = () => () => {};
 
@@ -50,6 +50,8 @@ export default function HomePage() {
   const [totalRounds, setTotalRounds] = useState<number>(DEFAULT_ROUNDS);
   const [onRejectBehavior, setOnRejectBehavior] =
     useState<RejectBehavior>("resume");
+  const [jackarooMode, setJackarooMode] = useState<JackarooMode>("teams");
+  const [jackarooIncludeJokers, setJackarooIncludeJokers] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +78,8 @@ export default function HomePage() {
         activeGame: selectedGame,
         totalRounds,
         onRejectBehavior,
+        jackarooMode,
+        jackarooIncludeJokers,
       });
       router.push(`/room/${code}`);
     } catch (err) {
@@ -319,12 +323,74 @@ export default function HomePage() {
                 </span>
               </div>
 
-              {/* Rounds selector OR UNO Tabletop Rules summary */}
+              {/* Rounds selector OR UNO / Jackaroo custom settings */}
               {selectedGame === "uno" ? (
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs font-bold leading-relaxed text-[var(--text-secondary)]">
                   🃏 جلسة طاولة دائرية • 7 أوراق خاصة لكل لاعب • تكديس السحب
                   مقتصر على <span className="text-[var(--accent-text)]">+2 و +4</span>{" "}
                   فقط • زر UNO! واعتراض (+2).
+                </div>
+              ) : selectedGame === "jackaroo" ? (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-bold text-[var(--text-muted)]">
+                      نظام اللعب في جاكارو
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setJackarooMode("teams")}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          jackarooMode === "teams"
+                            ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        فرق (2 ضد 2 المتقابلين)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setJackarooMode("solo")}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          jackarooMode === "solo"
+                            ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        فردي (الكل ضد الكل)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-bold text-[var(--text-muted)]">
+                      أوراق الجوكر في الرزمة
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setJackarooIncludeJokers(true)}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          jackarooIncludeJokers
+                            ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        مع الجوكر (108 أوراق)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setJackarooIncludeJokers(false)}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          !jackarooIncludeJokers
+                            ? "border-[var(--accent-border)] bg-[var(--accent-soft-bg)] text-[var(--accent-text)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        بدون جوكر (104 أوراق)
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-1.5">

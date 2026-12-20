@@ -1,6 +1,6 @@
 export type GameId = "jibha" | "meen_akthar" | "bara" | "uno" | "jackaroo";
 
-export type PlayableGameId = "jibha" | "meen_akthar" | "bara" | "uno";
+export type PlayableGameId = "jibha" | "meen_akthar" | "bara" | "uno" | "jackaroo";
 
 export type RejectBehavior = "resume" | "next_round";
 
@@ -66,10 +66,14 @@ export interface LastRoundOutcome {
   reason: "accepted" | "rejected_skip" | "skipped";
 }
 
+export type JackarooMode = "solo" | "teams";
+
 export interface RoomSettings {
   totalRounds: number;
   onRejectBehavior: RejectBehavior;
   unoOpenWeaponStacking?: boolean;
+  jackarooMode?: JackarooMode;
+  jackarooIncludeJokers?: boolean;
 }
 
 /**
@@ -230,6 +234,92 @@ export interface UnoDeckDoc {
   updatedAt: number;
 }
 
+export type JackarooSuit = "spades" | "hearts" | "diamonds" | "clubs" | "joker";
+export type JackarooRank =
+  | "A"
+  | "2"
+  | "3"
+  | "4"
+  | "5"
+  | "6"
+  | "7"
+  | "8"
+  | "9"
+  | "10"
+  | "J"
+  | "Q"
+  | "K"
+  | "JOKER";
+
+export interface JackarooCard {
+  id: string;
+  suit: JackarooSuit;
+  rank: JackarooRank;
+}
+
+export type JackarooSeatColor = "red" | "blue" | "yellow" | "green";
+export type JackarooMarbleZone = "base" | "track" | "safe";
+
+export interface JackarooMarble {
+  id: string;
+  seat: number; // 0..3
+  color: JackarooSeatColor;
+  zone: JackarooMarbleZone;
+  /** base: 0..3, track: 0..55, safe: 0..3 */
+  pos: number;
+  /** When in safe zone, which seat's safe lane it occupies (supports allowSwapProtected) */
+  safeSeat?: number;
+}
+
+export type JackarooPhase = "lobby" | "exchange" | "playing" | "round_result";
+
+export interface JackarooRules {
+  mode: JackarooMode;
+  includeJokers: boolean;
+  allowSwapProtected: true;
+  fourDirection: "backward_only";
+}
+
+export interface JackarooActionEvent {
+  id: string;
+  type: "play" | "burn" | "deal" | "exchange";
+  actorId?: string;
+  card?: JackarooCard;
+  eatenMarbleId?: string | null;
+  swappedMarbleIds?: [string, string] | null;
+  dealCount?: number;
+}
+
+export interface JackarooState {
+  phase: JackarooPhase;
+  roundNumber: number;
+  rules: JackarooRules;
+  /** 4 seat playerIds in clockwise order: 0 (Red), 1 (Blue), 2 (Yellow), 3 (Green) */
+  seatOrder: string[];
+  currentTurnSeat: number;
+  marbles: JackarooMarble[];
+  discardTop: JackarooCard | null;
+  drawPileCount: number;
+  handCounts: Record<string, number>;
+  /** playerId -> cardId chosen during start-of-round exchange */
+  exchangePicks: Record<string, string>;
+  lastActionText: string | null;
+  lastEvent: JackarooActionEvent | null;
+  winnerLabel: string | null;
+  winnerPlayerIds: string[];
+}
+
+export interface JackarooHandDoc {
+  cards: JackarooCard[];
+  updatedAt: number;
+}
+
+export interface JackarooDeckDoc {
+  drawPile: JackarooCard[];
+  buriedDiscard: JackarooCard[];
+  updatedAt: number;
+}
+
 /**
  * Stored in `rooms/{roomCode}/state/current` — subscribable independently from RoomMeta
  * so round timers, votes, and game phases never interrupt or re-render the camera mesh.
@@ -240,5 +330,6 @@ export interface RoomGameState {
   meenAkthar: MeenAktharState;
   bara: BaraState;
   uno: UnoState;
+  jackaroo: JackarooState;
   updatedAt: number;
 }

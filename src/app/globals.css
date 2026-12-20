@@ -359,3 +359,24 @@ html[data-theme="girls"][data-mode="light"] {
 .animate-uno-dir-spin {
   animation: uno-dir-spin 450ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+@keyframes marble-eaten {
+  0% {
+    transform: translate(-50%, -50%) scale(1.45);
+    filter: brightness(1.5);
+  }
+  45% {
+    transform: translate(-50%, -50%) scale(0.75);
+  }
+  75% {
+    transform: translate(-50%, -50%) scale(1.22);
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-marble-eaten {
+  animation: marble-eaten 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}

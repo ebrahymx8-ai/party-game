@@ -57,17 +57,23 @@ export const GAME_CATALOG: GameCatalogItem[] = [
   {
     id: "jackaroo",
     name: "جاكارو - Jackaroo",
-    shortTag: "لوح وورق",
+    shortTag: "لوح خشبي وورق",
     description:
-      "لعبة الجاكارو الجماعية للـ 4 لاعبين مع البث المباشر للكاميرا وروح المنافسة.",
+      "جاكارو الكلاسيكية بجلسة طاولة دائرية: فردي أو فرق (2 ضد 2)، تبديل J حتى داخل الحماية، 4 للخلف، وتقسيم الـ 7!",
     emoji: "🎲",
-    enabled: false,
-    badgeText: "قريباً",
+    enabled: true,
+    badgeText: "مفعّلة",
   },
 ];
 
 export function isPlayableGame(id: GameId): id is PlayableGameId {
-  return id === "jibha" || id === "meen_akthar" || id === "bara" || id === "uno";
+  return (
+    id === "jibha" ||
+    id === "meen_akthar" ||
+    id === "bara" ||
+    id === "uno" ||
+    id === "jackaroo"
+  );
 }
 
 export function getGameMeta(id: GameId): GameCatalogItem {
